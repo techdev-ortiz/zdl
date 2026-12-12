@@ -16,11 +16,15 @@ métodos configurados.
 | Pieza | Estado |
 |---|---|
 | Estructura, protocolo y cifrado | hecho |
+| Mensajes grandes por trozos (hasta 8 MB) | hecho |
+| Clave pública del servidor fijada en el cliente | hecho |
 | Servidor que arranca, SQLite y licencias | hecho |
 | Cliente con `key`, `server`, `test` y `--help` | hecho |
 | Métodos con interfaz común y método local de prueba | hecho |
-| Descarga real y páginas | pendiente |
-| Panel con datos reales y login por correo | pendiente |
+| Panel con login por correo, licencias, métodos, descargas y ajustes | hecho |
+| Interfaz de métodos, cuenta y prueba real de velocidad | hecho |
+| Descarga real: plan, partes, hash por parte, `-c` y borrado | hecho |
+| Instaladores y despliegue | pendiente |
 
 ## Arquitectura
 
@@ -116,6 +120,7 @@ locales el cliente acepta una dirección DNS propia:
 ```sh
 export ZDL_RESOLVER=127.0.0.1:5353
 
+./zdl server 127.0.0.1       # el dominio lo pone el resolver; para DNS real usa el tuyo
 ./zdl key ZDL-XXXX-XXXX-XXXX-XXXX
 ./zdl test
 ```
@@ -192,8 +197,61 @@ zdl-server                             arranca el servidor
 zdl-server license new --name "..."    crea una licencia e imprime la clave
 zdl-server license list                lista las licencias
 zdl-server license revoke <clave>      revoca una licencia
+zdl-server keys generate               crea el par de claves fijo e imprime la clave pública
+zdl-server keys show                   imprime la clave pública y su huella
 zdl-server version                     muestra la versión
+zdl-fileserver                         servidor de archivos de prueba (local)
 ```
+
+## Una descarga, paso a paso
+
+1. `zdl <enlace>` abre el canal cifrado y comprueba la licencia.
+2. El servidor baja el archivo de internet y lo parte (2 MB por defecto).
+3. Prueba los métodos en pie, se queda con el top 5 por velocidad medida y
+   reparte las partes según el peso y el límite de cada cuenta.
+4. Publica cada parte en una página y manda el plan cifrado al cliente.
+5. El cliente baja cada parte directo de la página, en paralelo, y comprueba
+   su SHA-256. Si una parte falla, el servidor la publica otra vez en otro
+   método y el cliente sigue por ahí sin perder lo bajado.
+6. El cliente junta el archivo, comprueba el hash completo y avisa. El servidor
+   borra las partes de las páginas.
+
+Opciones: `-p` partes en paralelo, `-o` archivo de salida, `-q` silencio,
+`-v` detalle por parte y método, `-c` continuar tras un corte.
+
+## Métodos nuevos
+
+Para añadir un método se escribe un paquete que cumpla `methods.Method`, se
+registra en el servidor y se crea la cuenta desde el panel. El cliente no
+cambia. La guía completa está en `docs/methods/README.md` y el esqueleto para
+copiar en `docs/methods/PLANTILLA.md`.
+
+Prueba en local con el método de referencia:
+
+```sh
+./zdl-fileserver -addr 127.0.0.1:9100 -usuario ana -clave clave
+# Panel → Métodos → httpfile → Añadir cuenta con http://127.0.0.1:9100
+```
+
+## Clave pública fijada
+
+El cliente no confía en la clave que le entrega el servidor: lleva grabada la
+clave de producción y la exige. Si no coincide, corta con un mensaje claro.
+Así un atacante no puede falsificar la respuesta DNS y ponerse en medio.
+
+1. En el servidor, `zdl-server keys generate` crea el par y muestra la clave
+   pública y su huella.
+2. Esa clave se graba en el cliente al compilar:
+
+   ```sh
+   go build -ldflags "-X github.com/techdev-ortiz/zdl/internal/client.PinnedServerKeyHex=<hex>" -o zdl ./cmd/zdl
+   ```
+
+3. `zdl test` muestra la huella del servidor para compararla con
+   `zdl-server keys show`.
+
+Para desarrollo y pruebas hay un escape: `ZDL_ALLOW_SERVER_KEY=<hex>` acepta
+la clave de un servidor local. En producción no se define.
 
 Variables de entorno (o archivo `.env`):
 
@@ -204,7 +262,17 @@ Variables de entorno (o archivo `.env`):
 | `ZDL_DB_PATH` | `zdl.db` |
 | `ZDL_KEY_PATH` | `zdl-key.txt` |
 | `ZDL_WEB_DIR` | `web` |
+| `ZDL_HTTP_ADDR` | `127.0.0.1:8080` |
+| `ZDL_PANEL_EMAIL` | `alejandro.techdev@proton.me` |
+| `ZDL_SMTP_HOST` | `live.smtp.mailtrap.io` |
+| `ZDL_SMTP_PORT` | `587` |
+| `ZDL_SMTP_USER` | `api` |
+| `ZDL_SMTP_PASS` | vacío (secreto, solo en el servidor) |
+| `ZDL_SMTP_FROM` | `control@techdev.cu` |
 | `ZDL_ENABLE_LOCAL_METHOD` | `0` |
+
+Sin `ZDL_SMTP_PASS` el servidor no manda correos: escribe el código de acceso en
+su registro. Sirve para probar en local. En el servidor va la clave real.
 
 ## Licencias
 
@@ -214,6 +282,41 @@ Variables de entorno (o archivo `.env`):
 - Si la licencia no está autorizada, el servidor corta en el saludo. La
   restricción vive solo en el servidor; el cliente no puede saltarla.
 - Sin límite de descargas mientras la licencia esté autorizada.
+
+## Panel
+
+El panel lo sirve el mismo `zdl-server` en `ZDL_HTTP_ADDR`, detrás del proxy del
+VPS. Todo va en una sola página, sin recargas, y los datos se refrescan solos
+cada pocos segundos.
+
+Entrada: se escribe el correo permitido, llega un código de seis números y se
+pega. El código sirve una vez, caduca a los 10 minutos y admite 5 intentos. Hay
+como mucho 3 envíos por minuto. La sesión queda en una cookie larga hasta que se
+sale.
+
+Vistas:
+
+- **Resumen**: licencias activas, métodos en verde y en rojo, descargas de hoy,
+  tráfico total y versión de cliente más usada.
+- **Licencias**: lista con nombre, huella, estado, último uso y descargas;
+  crear, renombrar, revocar y reactivar; detalle con historial, métodos usados,
+  direcciones de las consultas y botón de revocar al instante.
+- **Métodos**: estado, latencia, velocidad medida, tamaño de parte, peso y
+  cuentas; activar, desactivar y probar ahora; detalle con gráfica de uso y
+  fallos. Mientras no haya métodos reales muestra datos de prueba.
+- **Descargas** y **Registro**: trabajos y eventos (ingresos, rechazos, caídas,
+  errores).
+- **Ajustes**: correo permitido, tamaño de parte, métodos en el top, tiempo de
+  espera y versión mínima del cliente.
+
+Todo `/api/*` exige sesión. Sin cookie no se devuelve ningún dato.
+
+Para probar el panel en local:
+
+```sh
+./zdl-server          # escribe el código de acceso en el registro
+# abre http://127.0.0.1:8080
+```
 
 ## Pruebas
 
@@ -226,8 +329,17 @@ Las pruebas cubren:
 - ida y vuelta de cada mensaje del protocolo;
 - rechazo de mensaje manipulado, repetido o truncado;
 - apertura de sesión y claves derivadas en ambos lados;
+- mensajes de 4 KB y 200 KB por trozos, con trozos desordenados, repetidos y
+  perdidos, y sin bloquearse si el servidor no responde;
+- clave pública fijada: acepta la correcta y rechaza otra;
 - transporte en memoria y transporte DNS sobre TXT en local;
 - esquema SQLite y las seis tablas;
+- panel: sesión obligatoria, código de un solo uso, caducidad, límite de envíos,
+  bloqueo tras 5 intentos, licencias, cuentas de métodos, descargas, registro y
+  ajustes;
+- descarga completa de 20 MB con dos métodos, partes perdidas y repetidas,
+  método que cae a mitad, reanudar tras un corte, hash roto, caducidad y
+  cancelación;
 - licencia autorizada, revocada, desconocida y atada a otro equipo;
 - configuración con permiso 600 y huella estable;
 - rótulo y barra de progreso de 25 a 64 columnas;
@@ -235,7 +347,7 @@ Las pruebas cubren:
 
 ## Siguiente parte
 
-La siguiente tarea es licencias y panel: crear y revocar licencias desde una
-página, login por código al correo y las vistas Resumen, Licencias, Métodos,
-Descargas, Registro y Ajustes. Después vienen los métodos reales, la descarga con
-partes y el despliegue.
+La siguiente tarea son los métodos reales: el adaptador con cuentas, la prueba de
+métodos y el top 5 por velocidad, la subida de partes, el plan al cliente, la
+bajada en paralelo con hash por parte y el borrado de partes. Después vienen los
+instaladores y el despliegue.
