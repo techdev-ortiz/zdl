@@ -51,6 +51,17 @@ func (w *writer) bytes() ([]byte, error) {
 	return w.b, nil
 }
 
+// message cierra un mensaje grande, que luego se parte en trozos.
+func (w *writer) message() ([]byte, error) {
+	if w.err != nil {
+		return nil, w.err
+	}
+	if len(w.b) > MaxMessageSize {
+		return nil, ErrTooMany
+	}
+	return w.b, nil
+}
+
 // reader lee los mensajes creados por writer.
 type reader struct {
 	b   []byte
