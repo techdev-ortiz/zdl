@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"encoding/hex"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/techdev-ortiz/zdl/internal/client"
+	"github.com/techdev-ortiz/zdl/internal/protocol"
 	"github.com/techdev-ortiz/zdl/internal/store"
 	"github.com/techdev-ortiz/zdl/internal/transport"
 )
@@ -31,6 +33,7 @@ func newTestServer(t *testing.T) (*Server, *store.Store) {
 	if err != nil {
 		t.Fatalf("server.New: %v", err)
 	}
+	t.Setenv(client.AllowKeyEnv, hex.EncodeToString(srv.PublicKey()))
 	return srv, st
 }
 
@@ -134,6 +137,7 @@ func TestNoMethods(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv(client.AllowKeyEnv, hex.EncodeToString(srv.PublicKey()))
 	lic, err := NewLicense(st, "sin metodos")
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +167,15 @@ func TestTamperedFrameRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := conn.SealForTest(0x30, 99, []byte{1, 2, 3})
+	chunk, err := protocol.SplitMessage(protocol.KindPing, []byte{1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := chunk[0].Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := conn.SealForTest(byte(protocol.KindChunk), 99, body)
 	if err != nil {
 		t.Fatal(err)
 	}
