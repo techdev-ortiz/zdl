@@ -19,6 +19,16 @@ type Config struct {
 	KeyPath string
 	// WebDir es la carpeta del panel.
 	WebDir string
+	// HTTPAddr es la dirección del panel. Vacía lo apaga.
+	HTTPAddr string
+	// PanelEmail es el correo que puede entrar al panel.
+	PanelEmail string
+	// Datos del correo saliente.
+	SMTPHost string
+	SMTPPort string
+	SMTPUser string
+	SMTPPass string
+	SMTPFrom string
 	// Methods activa el método de prueba local.
 	Methods bool
 }
@@ -26,12 +36,18 @@ type Config struct {
 // DefaultConfig devuelve la configuración por defecto.
 func DefaultConfig() Config {
 	return Config{
-		DNSAddr: "127.0.0.1:5353",
-		Domain:  "dns.techdev.cu",
-		DBPath:  "zdl.db",
-		KeyPath: "zdl-key.txt",
-		WebDir:  "web",
-		Methods: false,
+		DNSAddr:    "127.0.0.1:5353",
+		Domain:     "dns.techdev.cu",
+		DBPath:     "zdl.db",
+		KeyPath:    "zdl-key.txt",
+		WebDir:     "web",
+		HTTPAddr:   "127.0.0.1:8080",
+		PanelEmail: "alejandro.techdev@proton.me",
+		SMTPHost:   "live.smtp.mailtrap.io",
+		SMTPPort:   "587",
+		SMTPUser:   "api",
+		SMTPFrom:   "control@techdev.cu",
+		Methods:    false,
 	}
 }
 
@@ -55,6 +71,27 @@ func LoadConfig() (Config, error) {
 	}
 	if v := os.Getenv("ZDL_WEB_DIR"); v != "" {
 		cfg.WebDir = v
+	}
+	if v := os.Getenv("ZDL_HTTP_ADDR"); v != "" {
+		cfg.HTTPAddr = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("ZDL_PANEL_EMAIL"); v != "" {
+		cfg.PanelEmail = strings.ToLower(strings.TrimSpace(v))
+	}
+	if v := os.Getenv("ZDL_SMTP_HOST"); v != "" {
+		cfg.SMTPHost = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("ZDL_SMTP_PORT"); v != "" {
+		cfg.SMTPPort = strings.TrimSpace(v)
+	}
+	if v := os.Getenv("ZDL_SMTP_USER"); v != "" {
+		cfg.SMTPUser = v
+	}
+	if v := os.Getenv("ZDL_SMTP_PASS"); v != "" {
+		cfg.SMTPPass = v
+	}
+	if v := os.Getenv("ZDL_SMTP_FROM"); v != "" {
+		cfg.SMTPFrom = strings.TrimSpace(v)
 	}
 	if v := os.Getenv("ZDL_ENABLE_LOCAL_METHOD"); v == "1" || strings.EqualFold(v, "true") {
 		cfg.Methods = true
