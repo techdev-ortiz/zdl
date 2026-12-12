@@ -24,7 +24,7 @@ métodos configurados.
 | Panel con login por correo, licencias, métodos, descargas y ajustes | hecho |
 | Interfaz de métodos, cuenta y prueba real de velocidad | hecho |
 | Descarga real: plan, partes, hash por parte, `-c` y borrado | hecho |
-| Instaladores y despliegue | pendiente |
+| Instaladores y despliegue | hecho |
 
 ## Arquitectura
 
@@ -57,33 +57,80 @@ El diseño del protocolo está en [docs/protocol.md](docs/protocol.md).
 ```
 cmd/zdl             cliente
 cmd/zdl-server      servidor y administración de licencias
+cmd/zdl-fileserver  servidor de archivos de prueba
 internal/protocol   mensajes del canal de control
 internal/crypto     X25519, XChaCha20-Poly1305, sesiones
 internal/transport  interfaz de transporte, memoria y DNS sobre TXT
-internal/server     servidor, configuración y licencias
+internal/server     servidor, configuración, panel y licencias
 internal/client     cliente, configuración, huella e interfaz de terminal
 internal/methods    interfaz de método y método local de prueba
 internal/store      SQLite: licencias, dispositivos, métodos, trabajos, partes, eventos
 internal/version    versión compartida
-web                 panel (esqueleto)
-docs                documentación del protocolo
+web                 panel e instaladores
+.github             flujo de publicación
+Makefile            compilación y publicación
+compose.yaml        servidor para el VPS
+DEPLOY.md           paso a paso del despliegue
+docs                documentación del protocolo y de los métodos
 ```
 
 ## Compilar
 
 Necesitas Go 1.26 o más nuevo.
 
+La clave pública del servidor no está en el código: entra al compilar con
+`ZDL_SERVER_PUBKEY`. Sin ella el `Makefile` se detiene y avisa.
+
 ```sh
-go build -o zdl ./cmd/zdl
+make build ZDL_SERVER_PUBKEY=<hex>     # binario del equipo actual
+make server                            # zdl-server
+make release ZDL_SERVER_PUBKEY=<hex>   # los tres binarios en dist/ + SHA256SUMS
+```
+
+La versión sale de la etiqueta de git (`git describe`), o de `VERSION=` si la
+pasas. `zdl --version` muestra la versión y la huella de la clave del servidor.
+
+A mano:
+
+```sh
+go build -ldflags "-X github.com/techdev-ortiz/zdl/internal/client.PinnedServerKeyHex=<hex>" -o zdl ./cmd/zdl
 go build -o zdl-server ./cmd/zdl-server
 ```
 
-En Termux:
+## Instalar
 
 ```sh
-pkg install golang
-go build -o zdl ./cmd/zdl
+# Termux y Linux
+curl -fsSL https://zdl.techdev.cu/install.sh | sh
 ```
+
+```powershell
+# Windows
+powershell -ExecutionPolicy ByPass -c "irm https://zdl.techdev.cu/install.ps1 | iex"
+```
+
+Los dos bajan el binario de la última versión, comprueban su SHA-256, lo dejan
+en el PATH y prueban que corre. `install.sh` usa `wget` si falta `curl`, y sin
+permisos instala en `~/.local/bin`; `install.ps1` instala en
+`%LOCALAPPDATA%\zdl` y no pide administrador. Los archivos están en
+`web/install.sh` y `web/install.ps1`, y el panel los sirve.
+
+## Publicar una versión
+
+Al subir una etiqueta `v*`, el flujo de `.github/workflows/release.yml` compila
+los tres binarios, calcula el SHA-256 y crea la versión con los archivos y
+`SHA256SUMS`. La clave fija sale del secreto `ZDL_SERVER_PUBKEY` del repositorio.
+
+```sh
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+## Desplegar
+
+El servidor va en el VPS con Docker: `compose.yaml`, `.env` y un volumen para la
+base y las claves. El paso a paso, con comprobaciones, está en
+[DEPLOY.md](DEPLOY.md).
 
 ## Correr el servidor en local
 
@@ -241,10 +288,10 @@ Así un atacante no puede falsificar la respuesta DNS y ponerse en medio.
 
 1. En el servidor, `zdl-server keys generate` crea el par y muestra la clave
    pública y su huella.
-2. Esa clave se graba en el cliente al compilar:
+2. Esa clave se graba en el cliente al compilar, desde `ZDL_SERVER_PUBKEY`:
 
    ```sh
-   go build -ldflags "-X github.com/techdev-ortiz/zdl/internal/client.PinnedServerKeyHex=<hex>" -o zdl ./cmd/zdl
+   make build ZDL_SERVER_PUBKEY=<hex>
    ```
 
 3. `zdl test` muestra la huella del servidor para compararla con
@@ -343,11 +390,11 @@ Las pruebas cubren:
 - licencia autorizada, revocada, desconocida y atada a otro equipo;
 - configuración con permiso 600 y huella estable;
 - rótulo y barra de progreso de 25 a 64 columnas;
-- método local de prueba y su registro.
+- método local de prueba y su registro;
+- instaladores servidos por el panel, sin sesión y sin secretos.
 
 ## Siguiente parte
 
 La siguiente tarea son los métodos reales: el adaptador con cuentas, la prueba de
 métodos y el top 5 por velocidad, la subida de partes, el plan al cliente, la
-bajada en paralelo con hash por parte y el borrado de partes. Después vienen los
-instaladores y el despliegue.
+bajada en paralelo con hash por parte y el borrado de partes.

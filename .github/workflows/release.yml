@@ -1,0 +1,66 @@
+name: publicar
+
+# Se dispara al subir una etiqueta v*, por ejemplo v0.2.0.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  MODULE: github.com/techdev-ortiz/zdl
+  # La clave fija vive en los secretos del repositorio, nunca en el código.
+  ZDL_SERVER_PUBKEY: ${{ secrets.ZDL_SERVER_PUBKEY }}
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Comprobar la clave fija
+        run: |
+          if [ -z "$ZDL_SERVER_PUBKEY" ]; then
+            echo "::error::falta el secreto ZDL_SERVER_PUBKEY (clave pública en hexadecimal)"
+            exit 1
+          fi
+
+      - name: Versión desde la etiqueta
+        id: version
+        run: echo "valor=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Pruebas
+        run: |
+          go build ./...
+          go vet ./...
+          go test ./...
+
+      - name: Compilar los binarios
+        run: make release ZDL_SERVER_PUBKEY="$ZDL_SERVER_PUBKEY" VERSION="${{ steps.version.outputs.valor }}"
+
+      - name: Sumas de verificación
+        run: |
+          cd dist
+          sha256sum zdl-linux-amd64 zdl-linux-arm64 zdl-windows-amd64.exe > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Crear la versión
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.valor }}
+          name: zdl ${{ steps.version.outputs.valor }}
+          generate_release_notes: true
+          files: |
+            dist/zdl-linux-amd64
+            dist/zdl-linux-arm64
+            dist/zdl-windows-amd64.exe
+            dist/SHA256SUMS
