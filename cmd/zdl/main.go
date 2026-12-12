@@ -49,7 +49,7 @@ func run(args []string, out, errw io.Writer) int {
 		return codeError
 	}
 	if wantVersion {
-		fmt.Fprintf(out, "zdl %s\n", version.Version)
+		fmt.Fprintf(out, "zdl %s · servidor %s\n", version.Version, client.PinnedKeyLabel())
 		return codeOK
 	}
 	if wantHelp || len(positional) == 0 {
@@ -61,6 +61,10 @@ func run(args []string, out, errw io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(errw, "error: "+err.Error())
 		return codeError
+	}
+	if !client.HasPinnedKey() {
+		fmt.Fprintln(errw, "aviso: este binario no lleva la clave fija del servidor.")
+		fmt.Fprintln(errw, "Solo sirve para desarrollo. Compila con: make build ZDL_SERVER_PUBKEY=<hex>")
 	}
 
 	width := client.TerminalWidth(out)
