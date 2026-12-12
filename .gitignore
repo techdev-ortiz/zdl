@@ -1,7 +1,13 @@
 # Binarios
 /zdl
+/zdl.exe
 /zdl-server
+/zdl-fileserver
 /bin/
+/dist/
+
+# Datos del compose
+/datos/
 
 # Datos locales
 .env

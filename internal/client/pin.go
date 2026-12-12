@@ -13,12 +13,17 @@ import (
 // El cliente la exige: si el servidor entrega otra clave, corta. Así un
 // atacante no puede ponerse en medio aunque falsifique la respuesta DNS.
 //
-// En el despliegue se reemplaza con:
+// El valor NO se escribe aquí. Entra al compilar:
+//
+//	make build ZDL_SERVER_PUBKEY=<hex>
+//
+// que equivale a:
 //
 //	go build -ldflags "-X github.com/techdev-ortiz/zdl/internal/client.PinnedServerKeyHex=<hex>" ./cmd/zdl
 //
-// o editando este valor. `zdl-server keys show` imprime la clave y su huella.
-var PinnedServerKeyHex = "8f4d2a0e6b1c9a37d5e8b2c4f6a1d3e75c8b0a2d4f6e8c1a3b5d7f9e0c2a4b68"
+// `zdl-server keys show` imprime la clave y su huella. Un binario sin clave
+// fija avisa al arrancar: solo sirve para desarrollo.
+var PinnedServerKeyHex = ""
 
 // AllowKeyEnv permite usar otra clave en desarrollo y pruebas. Vale un valor
 // hexadecimal de 32 bytes. Si está vacía, la clave no se puede cambiar.
@@ -46,6 +51,22 @@ func ExpectedServerKey() ([]byte, string, error) {
 		return nil, "", ErrServerKeyMissing
 	}
 	return key, "clave fijada en el binario", nil
+}
+
+// PinnedKeyLabel devuelve la huella de la clave fija, o un aviso si el
+// binario no lleva ninguna. Sirve para `zdl --version`.
+func PinnedKeyLabel() string {
+	key, _, err := ExpectedServerKey()
+	if err != nil {
+		return "sin clave fija (solo desarrollo)"
+	}
+	return crypto.KeyFingerprint(key)
+}
+
+// HasPinnedKey dice si el binario lleva clave fija o un escape de desarrollo.
+func HasPinnedKey() bool {
+	_, _, err := ExpectedServerKey()
+	return err == nil
 }
 
 // VerifyServerKey comprueba que la clave entregada por el servidor es la esperada.

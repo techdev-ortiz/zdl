@@ -41,9 +41,10 @@ func keysCmd(args []string) int {
 			return 1
 		}
 		fmt.Fprintf(os.Stderr, "clave guardada en %s (permiso 600)\n", path)
+		fmt.Fprintln(os.Stderr, "guarda la clave pública en el secreto ZDL_SERVER_PUBKEY del repositorio")
 		return 0
 	case "show", "mostrar":
-		key, err := server.LoadKeys(path)
+		key, err := server.ShowKeys(path)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error: "+err.Error())
 			return 1

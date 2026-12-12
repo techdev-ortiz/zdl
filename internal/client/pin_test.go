@@ -34,6 +34,15 @@ func TestPinnedKeyRejectsOther(t *testing.T) {
 }
 
 func TestPinnedKeyFromBinary(t *testing.T) {
+	// Se imita lo que graba el compilador con -ldflags.
+	_, pub, err := crypto.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	anterior := PinnedServerKeyHex
+	PinnedServerKeyHex = hex.EncodeToString(pub)
+	t.Cleanup(func() { PinnedServerKeyHex = anterior })
+
 	key, source, err := ExpectedServerKey()
 	if err != nil {
 		t.Fatalf("ExpectedServerKey: %v", err)
