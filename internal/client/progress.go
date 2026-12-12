@@ -46,6 +46,9 @@ func HumanDuration(d time.Duration) string {
 	if d <= 0 {
 		return "0s"
 	}
+	if d < time.Second {
+		return fmt.Sprintf("%.1fs", d.Seconds())
+	}
 	d = d.Round(time.Second)
 	h := int(d.Hours())
 	m := int(d.Minutes()) % 60
