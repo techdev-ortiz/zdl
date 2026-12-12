@@ -30,6 +30,8 @@ const (
 	KindGreeting Kind = 0x10
 	// KindGreetingAck responde con la versión del servidor, el estado y los métodos.
 	KindGreetingAck Kind = 0x11
+	// KindEcho devuelve el contenido tal cual. Sirve para pruebas.
+	KindEcho Kind = 0x20
 	// KindPing se usa para probar el canal.
 	KindPing Kind = 0x30
 	// KindPong responde a KindPing.
