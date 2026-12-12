@@ -44,6 +44,11 @@ func IsNoResponse(err error) bool { return errors.Is(err, ErrNoResponse) }
 // IsDamaged indica si el error es una respuesta dañada.
 func IsDamaged(err error) bool { return errors.Is(err, ErrDamaged) }
 
+// IsKeyMismatch indica que el servidor presentó otra clave pública.
+func IsKeyMismatch(err error) bool {
+	return errors.Is(err, ErrServerKeyMismatch) || errors.Is(err, ErrServerKeyMissing)
+}
+
 // ExitCode traduce un error al código de salida del cliente.
 func ExitCode(err error) int {
 	switch {
@@ -55,6 +60,8 @@ func ExitCode(err error) int {
 		return 3
 	case IsDamaged(err):
 		return 5
+	case errors.Is(err, ErrNoMethods):
+		return 4
 	default:
 		return 1
 	}
@@ -62,16 +69,19 @@ func ExitCode(err error) int {
 
 // Conn es una sesión de control abierta.
 type Conn struct {
-	tr            transport.Transport
-	sess          *crypto.Session
-	License       string
-	Fingerprint   string
-	ClientVersion string
-	ServerVersion string
+	tr   transport.Transport
+	sess *crypto.Session
+
+	License              string
+	Fingerprint          string
+	ClientVersion        string
+	ServerVersion        string
+	ServerKey            []byte
+	ServerKeyFingerprint string
 }
 
-// Connect abre una sesión: pide la clave pública, hace el intercambio X25519
-// y deja el canal cifrado listo.
+// Connect abre una sesión: pide la clave pública, la compara con la clave
+// fijada en el cliente, hace el intercambio X25519 y deja el canal cifrado.
 func Connect(ctx context.Context, tr transport.Transport, license, fingerprint, clientVersion string) (*Conn, error) {
 	pub, err := tr.Exchange(ctx, []byte(protocol.BootstrapRequest))
 	if err != nil {
@@ -79,6 +89,9 @@ func Connect(ctx context.Context, tr transport.Transport, license, fingerprint, 
 	}
 	if len(pub) != protocol.BootstrapReplySize {
 		return nil, fmt.Errorf("%w: clave del servidor inválida", ErrDamaged)
+	}
+	if err := VerifyServerKey(pub); err != nil {
+		return nil, err
 	}
 
 	hs, err := crypto.NewClientHandshake(pub)
@@ -114,12 +127,14 @@ func Connect(ctx context.Context, tr transport.Transport, license, fingerprint, 
 		return nil, err
 	}
 	return &Conn{
-		tr:            tr,
-		sess:          sess,
-		License:       license,
-		Fingerprint:   fingerprint,
-		ClientVersion: clientVersion,
-		ServerVersion: serverVersion,
+		tr:                   tr,
+		sess:                 sess,
+		License:              license,
+		Fingerprint:          fingerprint,
+		ClientVersion:        clientVersion,
+		ServerVersion:        serverVersion,
+		ServerKey:            append([]byte(nil), pub...),
+		ServerKeyFingerprint: crypto.KeyFingerprint(pub),
 	}, nil
 }
 
@@ -135,7 +150,7 @@ func (c *Conn) Greeting(ctx context.Context) (protocol.GreetingAck, error) {
 		return ack, err
 	}
 
-	kind, body, err := c.roundTrip(ctx, protocol.KindGreeting, payload)
+	kind, body, err := c.request(ctx, protocol.KindGreeting, payload)
 	if err != nil {
 		return ack, err
 	}
@@ -167,7 +182,7 @@ func (c *Conn) Ping(ctx context.Context) (time.Duration, error) {
 	if err != nil {
 		return 0, err
 	}
-	kind, _, err := c.roundTrip(ctx, protocol.KindPing, payload)
+	kind, _, err := c.request(ctx, protocol.KindPing, payload)
 	if err != nil {
 		return 0, err
 	}
@@ -177,10 +192,117 @@ func (c *Conn) Ping(ctx context.Context) (time.Duration, error) {
 	return time.Since(start), nil
 }
 
-// roundTrip envía un mensaje y espera su respuesta. Reintenta con el mismo
-// identificador de mensaje si se pierde la respuesta.
-func (c *Conn) roundTrip(ctx context.Context, kind protocol.Kind, payload []byte) (protocol.Kind, []byte, error) {
+// request envía un mensaje, lo parte si hace falta y junta la respuesta.
+func (c *Conn) request(ctx context.Context, kind protocol.Kind, payload []byte) (protocol.Kind, []byte, error) {
 	msgID := crypto.RandomUint64()
+	frags, err := protocol.SplitMessage(kind, payload)
+	if err != nil {
+		return 0, nil, err
+	}
+	asm := protocol.NewAssembler()
+
+	for _, f := range frags {
+		body, err := f.Encode()
+		if err != nil {
+			return 0, nil, err
+		}
+		rk, rp, err := c.send(ctx, msgID, protocol.KindChunk, body)
+		if err != nil {
+			return 0, nil, err
+		}
+		switch rk {
+		case protocol.KindChunkAck:
+			idx, _, derr := protocol.DecodeAck(rp)
+			if derr != nil {
+				return 0, nil, fmt.Errorf("%w: %v", ErrDamaged, derr)
+			}
+			if idx != f.Index {
+				return 0, nil, fmt.Errorf("%w: acuse de trozo inesperado", ErrDamaged)
+			}
+		case protocol.KindResultChunk:
+			done, outKind, out, err := c.collectResult(ctx, msgID, asm, rp)
+			if err != nil {
+				return 0, nil, err
+			}
+			if done {
+				return outKind, out, nil
+			}
+		case protocol.KindError:
+			return protocol.KindError, rp, nil
+		default:
+			return 0, nil, fmt.Errorf("%w: respuesta inesperada", ErrDamaged)
+		}
+	}
+
+	// Todos los trozos quedaron confirmados: se pide el resultado.
+	return c.fetchResult(ctx, msgID, asm)
+}
+
+func (c *Conn) fetchResult(ctx context.Context, msgID uint64, asm *protocol.Assembler) (protocol.Kind, []byte, error) {
+	rk, rp, err := c.send(ctx, msgID, protocol.KindResultReq, protocol.EncodeResultReq(0))
+	if err != nil {
+		return 0, nil, err
+	}
+	if rk == protocol.KindError {
+		return protocol.KindError, rp, nil
+	}
+	if rk != protocol.KindResultChunk {
+		return 0, nil, fmt.Errorf("%w: respuesta inesperada", ErrDamaged)
+	}
+	done, kind, out, err := c.collectResult(ctx, msgID, asm, rp)
+	if err != nil {
+		return 0, nil, err
+	}
+	if !done {
+		return 0, nil, fmt.Errorf("%w: respuesta incompleta", ErrDamaged)
+	}
+	return kind, out, nil
+}
+
+// collectResult guarda un trozo de respuesta y pide los que falten.
+func (c *Conn) collectResult(ctx context.Context, msgID uint64, asm *protocol.Assembler, body []byte) (bool, protocol.Kind, []byte, error) {
+	f, err := protocol.DecodeFragment(body)
+	if err != nil {
+		return false, 0, nil, fmt.Errorf("%w: %v", ErrDamaged, err)
+	}
+	done, kind, out, err := asm.Add(msgID, f)
+	if err != nil {
+		return false, 0, nil, fmt.Errorf("%w: %v", ErrDamaged, err)
+	}
+	if done {
+		return true, kind, out, nil
+	}
+
+	total := int(f.Total)
+	for i := 0; i < total; i++ {
+		rk, rp, err := c.send(ctx, msgID, protocol.KindResultReq, protocol.EncodeResultReq(uint16(i)))
+		if err != nil {
+			return false, 0, nil, err
+		}
+		if rk == protocol.KindError {
+			return false, 0, nil, fmt.Errorf("servidor: respuesta no disponible")
+		}
+		if rk != protocol.KindResultChunk {
+			return false, 0, nil, fmt.Errorf("%w: respuesta inesperada", ErrDamaged)
+		}
+		f2, err := protocol.DecodeFragment(rp)
+		if err != nil {
+			return false, 0, nil, fmt.Errorf("%w: %v", ErrDamaged, err)
+		}
+		done, kind, out, err = asm.Add(msgID, f2)
+		if err != nil {
+			return false, 0, nil, fmt.Errorf("%w: %v", ErrDamaged, err)
+		}
+		if done {
+			return true, kind, out, nil
+		}
+	}
+	return false, 0, nil, fmt.Errorf("%w: respuesta incompleta", ErrDamaged)
+}
+
+// send cifra un mensaje y espera su respuesta. Reintenta con el mismo
+// identificador de mensaje si se pierde la respuesta.
+func (c *Conn) send(ctx context.Context, msgID uint64, kind protocol.Kind, payload []byte) (protocol.Kind, []byte, error) {
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
 		wire, err := c.sess.Seal(uint8(kind), msgID, payload)
@@ -216,7 +338,12 @@ func (c *Conn) Close() error {
 	return c.tr.Close()
 }
 
-// SealForTest cifra un mensaje con la sesión abierta. Solo para pruebas.
+// SendLargeForTest envía un mensaje grande y devuelve la respuesta. Solo pruebas.
+func (c *Conn) SendLargeForTest(ctx context.Context, kind protocol.Kind, payload []byte) (protocol.Kind, []byte, error) {
+	return c.request(ctx, kind, payload)
+}
+
+// SealForTest cifra un mensaje con la sesión abierta. Solo pruebas.
 func (c *Conn) SealForTest(kind byte, msgID uint64, payload []byte) ([]byte, error) {
 	return c.sess.Seal(kind, msgID, payload)
 }
