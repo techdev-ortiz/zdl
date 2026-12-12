@@ -109,6 +109,9 @@ func (p Progress) Line(width int, colored bool) string {
 
 	line := Bar(p.Percent, barWidth, colored) + fmt.Sprintf(" %3.0f%%", p.Percent)
 
+	parts := []string{fmt.Sprintf("%3.0f%%", p.Percent)}
+	_ = parts
+
 	extra := []string{
 		HumanBytes(p.CurBps) + "/s ahora",
 		HumanBytes(p.AvgBps) + "/s media",
