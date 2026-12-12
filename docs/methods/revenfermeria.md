@@ -131,9 +131,14 @@ Cabecera `Cookie: OJSSID=<valor>`. Devuelve `200` con
 
 La API (`GET /api/v1/submissions/{envio}/files/{id}`) responde `403` sin la
 cookie. El enlace directo exige la sesión de la cuenta; no hay enlace público
-para un archivo de un envío sin publicar. Por eso el método baja la parte con
-su propia sesión. Si la cookie ya no vale, la respuesta trae ese JSON con
-`200`; el método vuelve a entrar y repite la bajada.
+para un archivo de un envío sin publicar.
+
+El método implementa `methods.SessionExporter`: el plan lleva la dirección base
+y la cookie `OJSSID` de cada método, y el cliente las usa para bajar cada parte
+directo, sin volver a entrar. La cookie viaja cifrada dentro del canal de
+control. Si la página la rechaza (`403` o un JSON de error con `200`), el
+cliente pide al servidor una sesión nueva (`0x55`), que vuelve a entrar con la
+cuenta, y reintenta la parte una vez.
 
 El archivo **no caduca**: vive mientras viva el envío. No hay tiempo de vida.
 
@@ -208,6 +213,9 @@ subida, bajada o borrado recibe `401`, `403 api.403.unauthorized` o un `302` al
 formulario, el método vuelve a entrar con esos datos y repite la operación una
 vez. Así se reutiliza la sesión entre partes y se recupera sola si caduca.
 
+El método implementa `methods.SessionExporter` con la dirección base y la
+cookie. El servidor guarda esa sesión al abrir la cuenta y la mete en el plan.
+
 ## Pruebas
 
 Las pruebas de red se saltan solas si falta el entorno o no hay internet:
@@ -225,3 +233,16 @@ go test -run TestE2E -v ./internal/methods/revenfermeria
 - `TestE2ETooLarge`: una parte de 20 MiB exactos y el error de la página.
 
 Cada archivo de prueba se borra al terminar.
+
+La prueba de punta a punta del cliente usa el servidor y el cliente de verdad:
+sube 5 MB en tres partes de 2 MB, las baja con la cookie del plan, une el
+archivo, compara el SHA-256 y comprueba que el envío queda vacío. Otra prueba
+mete una cookie caducada en el plan y comprueba que el cliente pide una sesión
+nueva y termina bien:
+
+```sh
+ZDL_REVENFERMERIA_E2E=1 \
+ZDL_REVENFERMERIA_USER=<usuario> \
+ZDL_REVENFERMERIA_PASS=<clave> \
+go test -run TestE2E -v -count=1 ./internal/client
+```

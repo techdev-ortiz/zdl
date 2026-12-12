@@ -73,6 +73,17 @@ para hablar con la página (un token, una cookie, un nombre de usuario).
 `Session.Values` sirve para recordar la dirección base u otros datos.
 La sesión se puede reutilizar: no hace falta volver a entrar por cada parte.
 
+Si la página exige sesión para bajar las partes, el método implementa además
+`methods.SessionExporter`:
+
+```go
+func (m *Method) ExportSession(s *methods.Session) (base, cookie string, ok bool)
+```
+
+El servidor pone `base` y `cookie` en el plan, y el cliente las usa para bajar
+cada parte sin volver a entrar. La cookie viaja cifrada dentro del canal de
+control. Si la página la rechaza, el cliente pide otra sesión al servidor.
+
 ### La prueba de velocidad
 
 `methods.DefaultProbe` ya hace todo el trabajo: sube 256 KB, los baja, compara
@@ -141,9 +152,10 @@ queda en la página y la borra el sistema de la página, no zdl.
 
 - **No** guardar datos del archivo en el servidor de zdl. Las partes van a la
   página; zdl solo guarda el enlace.
-- **No** devolver una `URL` que necesite cookies o cabeceras para bajar. El
-  cliente baja la parte con un GET simple y sin sesión. Si la página exige
-  sesión para bajar, el método no sirve para el plan.
+- **No** devolver una `URL` que necesite cookies o cabeceras para bajar, salvo
+  que el método implemente `SessionExporter`. En ese caso el plan lleva la
+  cookie y el cliente la usa en un GET simple; sin `SessionExporter`, el método
+  no sirve para el plan.
 - **No** devolver una `Ref` que no permita borrar la parte.
 - **No** subir partes mayores que `PartLimit`.
 - **No** inventar la velocidad: la medida sale de la prueba real.

@@ -272,6 +272,7 @@ el plan y luego baja las partes por HTTP, directo de cada página.
 | `0x52` | informe del cliente | cliente → servidor |
 | `0x53` | cancelar trabajo | cliente → servidor |
 | `0x54` | archivo completo | cliente → servidor |
+| `0x55` | pedir sesión de un método | cliente → servidor |
 
 ### Flujo
 
@@ -281,8 +282,11 @@ el plan y luego baja las partes por HTTP, directo de cada página.
    Mientras tanto baja el archivo de internet, lo parte y publica las partes.
 3. El cliente pregunta con `0x52` (sin partes fallidas) cada 200 ms hasta que
    el plan está `listo`.
-4. El cliente baja cada parte por su `url`, comprueba el SHA-256 de la parte y
-   la escribe en su sitio del archivo.
+4. El cliente baja cada parte por su `url` con la cookie de la sesión del
+   método, que viene en el plan. Comprueba el tamaño, el SHA-256 de la parte y
+   la escribe en su sitio del archivo. Si la página responde `403` o un aviso
+   (JSON o HTML) en vez del archivo, el cliente manda `0x55` con el trabajo y el
+   método, recibe el plan con una sesión nueva y reintenta esa parte una vez.
 5. Si una parte falla, manda `0x52` con la lista de partes fallidas. El
    servidor vuelve a publicar esas partes con otro método, sube la `revision`
    y devuelve el plan nuevo. El cliente reintenta solo esas partes: lo bajado
@@ -294,10 +298,15 @@ el plan y luego baja las partes por HTTP, directo de cada página.
 
 ```
 uid, nombre, hash del archivo completo, estado, mensaje, revisión,
-tamaño, tamaño de parte, partes[]
+tamaño, tamaño de parte, partes[], sesiones[]
 
-parte: número, posición, tamaño, hash SHA-256, método, url, estado
+parte:   número, posición, tamaño, hash SHA-256, método, url, estado
+sesión:  método, dirección base, cookie
 ```
+
+La cookie de cada método (`OJSSID` en `revenfermeria`) viaja dentro del canal
+cifrado, como la licencia. El cliente la usa para bajar cada parte sin volver a
+entrar en la página. `0x55` pide otra sesión cuando la cookie ya no vale.
 
 El plan de un archivo de 20 MB en partes de 2 MB ocupa unos 1.5 KB, así que
 viaja en trozos como cualquier mensaje grande.
