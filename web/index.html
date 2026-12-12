@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>zdl · panel</title>
+  <style>
+    :root {
+      --azul-1: #081c58;
+      --azul-2: #1565d8;
+      --azul-3: #2ea2ff;
+      --azul-4: #96e2ff;
+      --fondo: #050b18;
+      --panel: #0b1428;
+      --borde: #1b2a4a;
+      --texto: #e6eefc;
+      --tenue: #8aa0c4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--fondo);
+      color: var(--texto);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--borde);
+      flex-wrap: wrap;
+    }
+    .marca {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      background: linear-gradient(90deg, var(--azul-1), var(--azul-2), var(--azul-3), var(--azul-4));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    nav button {
+      background: transparent;
+      color: var(--tenue);
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font: inherit;
+      cursor: pointer;
+    }
+    nav button:focus-visible, nav button:hover { color: var(--texto); border-color: var(--borde); }
+    nav button[aria-selected="true"] {
+      color: #fff;
+      background: linear-gradient(180deg, var(--azul-2), var(--azul-1));
+      border-color: var(--azul-3);
+    }
+    main { flex: 1; padding: 20px; }
+    section { display: none; }
+    section[data-visible="true"] { display: block; }
+    h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+    p { color: var(--tenue); margin: 0 0 16px; max-width: 60ch; }
+    .caja {
+      background: var(--panel);
+      border: 1px solid var(--borde);
+      border-radius: 12px;
+      padding: 16px;
+      max-width: 720px;
+    }
+    .fila { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--borde); }
+    .fila:last-child { border-bottom: 0; }
+    .fila span:last-child { color: var(--tenue); }
+    footer { padding: 14px 20px; border-top: 1px solid var(--borde); color: var(--tenue); font-size: 13px; }
+    @media (max-width: 480px) {
+      header { padding: 12px 14px; }
+      main { padding: 14px; }
+      .marca { font-size: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="marca">TechDev · zdl</div>
+    <nav role="tablist" aria-label="Vistas del panel">
+      <button role="tab" aria-selected="true" data-view="resumen">Resumen</button>
+      <button role="tab" aria-selected="false" data-view="licencias">Licencias</button>
+      <button role="tab" aria-selected="false" data-view="metodos">Métodos</button>
+      <button role="tab" aria-selected="false" data-view="descargas">Descargas</button>
+      <button role="tab" aria-selected="false" data-view="registro">Registro</button>
+      <button role="tab" aria-selected="false" data-view="ajustes">Ajustes</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="resumen" data-visible="true">
+      <h1>Resumen</h1>
+      <p>Esqueleto del panel. Las cifras reales llegan con la tarea de licencias y panel.</p>
+      <div class="caja">
+        <div class="fila"><span>Licencias activas</span><span>—</span></div>
+        <div class="fila"><span>Descargas de hoy</span><span>—</span></div>
+        <div class="fila"><span>Métodos configurados</span><span>—</span></div>
+        <div class="fila"><span>Estado del canal DNS</span><span>sin datos</span></div>
+      </div>
+    </section>
+
+    <section id="licencias">
+      <h1>Licencias</h1>
+      <p>Aquí se crearán y revocarán las licencias, una por equipo.</p>
+      <div class="caja"><div class="fila"><span>Sin licencias todavía</span><span>—</span></div></div>
+    </section>
+
+    <section id="metodos">
+      <h1>Métodos</h1>
+      <p>Cada método es un módulo del servidor con su límite de parte.</p>
+      <div class="caja"><div class="fila"><span>Método local de prueba</span><span>—</span></div></div>
+    </section>
+
+    <section id="descargas">
+      <h1>Descargas</h1>
+      <p>Lista de trabajos, partes y estado de cada descarga.</p>
+      <div class="caja"><div class="fila"><span>Sin trabajos</span><span>—</span></div></div>
+    </section>
+
+    <section id="registro">
+      <h1>Registro</h1>
+      <p>Eventos del servidor: licencias, equipos y rechazos.</p>
+      <div class="caja"><div class="fila"><span>Sin eventos</span><span>—</span></div></div>
+    </section>
+
+    <section id="ajustes">
+      <h1>Ajustes</h1>
+      <p>Ajustes del servicio y de los métodos.</p>
+      <div class="caja"><div class="fila"><span>Dominio del canal</span><span>dns.techdev.cu</span></div></div>
+    </section>
+  </main>
+
+  <footer>TechDev · zdl 0.1.0 · esqueleto del panel, sin datos reales</footer>
+
+  <script>
+    const tabs = document.querySelectorAll('nav button[role="tab"]');
+    const sections = document.querySelectorAll('main section');
+    function show(view) {
+      tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.view === view)));
+      sections.forEach((s) => s.setAttribute('data-visible', String(s.id === view)));
+    }
+    tabs.forEach((tab) => tab.addEventListener('click', () => show(tab.dataset.view)));
+  </script>
+</body>
+</html>
