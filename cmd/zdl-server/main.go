@@ -27,6 +27,8 @@ func run(args []string) int {
 		return serve()
 	case "license", "licencia":
 		return licenseCmd(args[1:])
+	case "keys", "claves":
+		return keysCmd(args[1:])
 	case "version", "--version", "-V":
 		fmt.Printf("zdl-server %s\n", version.Version)
 		return 0
@@ -48,6 +50,8 @@ Uso:
   zdl-server license new --name "..."   crea una licencia e imprime la clave
   zdl-server license list          lista las licencias
   zdl-server license revoke <clave>     revoca una licencia
+  zdl-server keys generate         crea el par de claves fijo e imprime la clave pública
+  zdl-server keys show             imprime la clave pública y su huella
   zdl-server version               muestra la versión
 
 Variables de entorno (o archivo .env):
@@ -55,6 +59,13 @@ Variables de entorno (o archivo .env):
   ZDL_DOMAIN      dominio del canal (por defecto dns.techdev.cu)
   ZDL_DB_PATH     ruta de la base SQLite (por defecto zdl.db)
   ZDL_KEY_PATH    ruta de la clave fija del servidor (por defecto zdl-key.txt)
+  ZDL_HTTP_ADDR   dirección del panel (por defecto 127.0.0.1:8080)
+  ZDL_PANEL_EMAIL correo que puede entrar al panel
+  ZDL_SMTP_HOST   servidor de correo saliente
+  ZDL_SMTP_PORT   puerto del correo saliente
+  ZDL_SMTP_USER   usuario del correo saliente
+  ZDL_SMTP_PASS   clave del correo saliente (secreto)
+  ZDL_SMTP_FROM   remitente del correo saliente
   ZDL_ENABLE_LOCAL_METHOD  1 activa el método de prueba local
 `)
 }
