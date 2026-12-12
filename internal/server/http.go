@@ -57,6 +57,10 @@ func (s *Server) HTTPHandler() http.Handler {
 	mux.HandleFunc("GET /api/ajustes", s.requireSession(s.handleSettings))
 	mux.HandleFunc("PUT /api/ajustes", s.requireSession(s.handleSettingsSave))
 
+	// Instaladores: se sirven con su tipo, sin sesión y sin caché.
+	mux.HandleFunc("GET /install.sh", s.handleInstaller("install.sh"))
+	mux.HandleFunc("GET /install.ps1", s.handleInstaller("install.ps1"))
+
 	mux.HandleFunc("/", s.handleStatic)
 
 	return mux
@@ -71,6 +75,24 @@ func (s *Server) requireSession(next http.HandlerFunc) http.HandlerFunc {
 		}
 		ctx := context.WithValue(r.Context(), emailKey{}, email)
 		next(w, r.WithContext(ctx))
+	}
+}
+
+// handleInstaller sirve un instalador desde la carpeta del panel.
+func (s *Server) handleInstaller(name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		dir := s.cfg.WebDir
+		if dir == "" {
+			dir = "web"
+		}
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			http.Error(w, "instalador no disponible", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(data)
 	}
 }
 
