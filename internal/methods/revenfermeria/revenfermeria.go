@@ -723,6 +723,16 @@ func (m *Method) Delete(ctx context.Context, s *methods.Session, up methods.Uplo
 	return nil
 }
 
+// ExportSession devuelve la dirección base y la cookie OJSSID para que el
+// cliente baje las partes sin volver a entrar en la revista.
+func (m *Method) ExportSession(s *methods.Session) (base, cookie string, ok bool) {
+	d := sessionValues(s)
+	if d.base == "" || d.cookies == "" {
+		return "", "", false
+	}
+	return d.base, d.cookies, true
+}
+
 // Probe mide latencia y velocidad con la muestra común.
 func (m *Method) Probe(ctx context.Context, s *methods.Session) (methods.Probe, error) {
 	return methods.DefaultProbe(ctx, m, s)

@@ -86,6 +86,14 @@ type Probe struct {
 	Bytes int64
 }
 
+// SessionExporter lo implementa un método cuyas descargas necesitan la sesión
+// de la página. Devuelve la dirección base y la cabecera Cookie que el cliente
+// usa para bajar cada parte. La sesión viaja cifrada dentro del plan.
+type SessionExporter interface {
+	// ExportSession devuelve lo necesario para bajar sin volver a entrar.
+	ExportSession(s *Session) (base, cookie string, ok bool)
+}
+
 // Method es lo que cumple todo método de partes.
 type Method interface {
 	// Name devuelve el nombre corto y estable del método.

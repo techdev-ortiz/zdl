@@ -17,6 +17,8 @@ const (
 	KindJobCancel Kind = 0x53
 	// KindJobDone avisa de que el cliente tiene el archivo completo.
 	KindJobDone Kind = 0x54
+	// KindJobSession pide una sesión nueva de un método para bajar sus partes.
+	KindJobSession Kind = 0x55
 )
 
 // Estados de un trabajo.
@@ -53,6 +55,17 @@ var (
 	ErrBadPlan = errors.New("protocol: bad job plan")
 )
 
+// MethodSession es lo que el cliente necesita para bajar una parte sin
+// volver a entrar en la página: la dirección base y la cookie de sesión.
+type MethodSession struct {
+	// Method es el nombre del método al que pertenece la sesión.
+	Method string
+	// Base es la dirección base de la página.
+	Base string
+	// Cookie es la cabecera Cookie completa, por ejemplo "OJSSID=...".
+	Cookie string
+}
+
 // JobPart es una parte del archivo en una página.
 type JobPart struct {
 	Index  int
@@ -75,6 +88,14 @@ type JobPlan struct {
 	Size     int64
 	PartSize int64
 	Parts    []JobPart
+	// Sessions lleva una sesión por método para bajar las partes directo.
+	Sessions []MethodSession
+}
+
+// JobSessionRequest pide una sesión nueva de un método.
+type JobSessionRequest struct {
+	UID    string
+	Method string
 }
 
 // JobStart pide un trabajo.
@@ -138,6 +159,23 @@ func DecodeJobReport(b []byte) (JobReport, error) {
 	return rep, r.err
 }
 
+// EncodeJobSessionRequest serializa la petición de sesión nueva.
+func EncodeJobSessionRequest(r JobSessionRequest) ([]byte, error) {
+	w := newWriter()
+	w.str16(r.UID)
+	w.str16(r.Method)
+	return w.message()
+}
+
+// DecodeJobSessionRequest lee la petición de sesión nueva.
+func DecodeJobSessionRequest(b []byte) (JobSessionRequest, error) {
+	var r JobSessionRequest
+	in := newReader(b)
+	r.UID = in.str16()
+	r.Method = in.str16()
+	return r, in.err
+}
+
 // EncodeJobCancel serializa la cancelación.
 func EncodeJobCancel(uid string) ([]byte, error) {
 	w := newWriter()
@@ -176,6 +214,12 @@ func EncodeJobPlan(p JobPlan) ([]byte, error) {
 		w.str16(part.URL)
 		w.str16(part.State)
 	}
+	w.u16(uint16(len(p.Sessions)))
+	for _, ses := range p.Sessions {
+		w.str16(ses.Method)
+		w.str16(ses.Base)
+		w.str16(ses.Cookie)
+	}
 	return w.message()
 }
 
@@ -209,6 +253,21 @@ func DecodeJobPlan(b []byte) (JobPlan, error) {
 			return p, r.err
 		}
 		p.Parts = append(p.Parts, part)
+	}
+	ns := int(r.u16())
+	if r.err != nil {
+		return p, r.err
+	}
+	p.Sessions = make([]MethodSession, 0, ns)
+	for i := 0; i < ns; i++ {
+		var ses MethodSession
+		ses.Method = r.str16()
+		ses.Base = r.str16()
+		ses.Cookie = r.str16()
+		if r.err != nil {
+			return p, r.err
+		}
+		p.Sessions = append(p.Sessions, ses)
 	}
 	return p, nil
 }
