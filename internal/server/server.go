@@ -82,6 +82,10 @@ type Server struct {
 	runMu sync.Mutex
 	runs  map[string]*jobRun
 
+	// sesiones de métodos para que el cliente baje las partes directo
+	sessMu    sync.Mutex
+	sessCache map[int64]methodSession
+
 	// panel
 	mailer Mailer
 	now    func() time.Time
@@ -106,15 +110,16 @@ func New(cfg Config, st *store.Store) (*Server, error) {
 		}
 	}
 	s := &Server{
-		cfg:      cfg,
-		store:    st,
-		key:      key,
-		version:  version.Version,
-		methods:  registry,
-		sessions: make(map[string]*sessionState),
-		runs:     make(map[string]*jobRun),
-		mailer:   NewMailer(cfg),
-		now:      time.Now,
+		cfg:       cfg,
+		store:     st,
+		key:       key,
+		version:   version.Version,
+		methods:   registry,
+		sessions:  make(map[string]*sessionState),
+		runs:      make(map[string]*jobRun),
+		sessCache: make(map[int64]methodSession),
+		mailer:    NewMailer(cfg),
+		now:       time.Now,
 	}
 	if cfg.Methods {
 		s.ensureLocalAccount()
@@ -326,6 +331,8 @@ func (s *Server) dispatch(ctx context.Context, st *sessionState, msg crypto.Mess
 		return s.handleJobReport(ctx, msg.Payload)
 	case protocol.KindJobCancel:
 		return s.handleJobCancelMsg(ctx, msg.Payload)
+	case protocol.KindJobSession:
+		return s.handleJobSession(ctx, st, msg.Payload)
 	default:
 		body, err := protocol.EncodeError(protocol.Error{Code: protocol.ErrCodeBadRequest, Message: "mensaje no soportado"})
 		if err != nil {

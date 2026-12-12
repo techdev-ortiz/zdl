@@ -53,6 +53,39 @@ type methodRun struct {
 	ses *methods.Session
 }
 
+// methodSession es la sesión exportada de una cuenta, lista para el plan.
+type methodSession struct {
+	Base   string
+	Cookie string
+	At     time.Time
+}
+
+// rememberSession guarda lo que un método exporta para bajar sus partes.
+func (s *Server) rememberSession(accID int64, im methods.Method, ses *methods.Session) {
+	if accID == 0 {
+		return
+	}
+	ex, ok := im.(methods.SessionExporter)
+	if !ok {
+		return
+	}
+	base, cookie, ok := ex.ExportSession(ses)
+	if !ok || cookie == "" {
+		return
+	}
+	s.sessMu.Lock()
+	s.sessCache[accID] = methodSession{Base: base, Cookie: cookie, At: time.Now()}
+	s.sessMu.Unlock()
+}
+
+// sessionFor devuelve la sesión guardada de una cuenta.
+func (s *Server) sessionFor(accID int64) (methodSession, bool) {
+	s.sessMu.Lock()
+	defer s.sessMu.Unlock()
+	ses, ok := s.sessCache[accID]
+	return ses, ok
+}
+
 func (m *methodRun) limit() int64 {
 	if m.acc.PartLimit > 0 {
 		return m.acc.PartLimit
@@ -80,6 +113,7 @@ func (s *Server) openMethod(ctx context.Context, acc store.Account) (*methodRun,
 	if err != nil {
 		return nil, err
 	}
+	s.rememberSession(acc.ID, im, ses)
 	return &methodRun{acc: acc, im: im, ses: ses}, nil
 }
 
@@ -181,6 +215,24 @@ func (s *Server) planFor(j store.Job) (protocol.JobPlan, error) {
 			State:  r.State,
 		})
 		offset += r.Size
+	}
+
+	// Una sesión por método para que el cliente baje las partes directo.
+	seen := make(map[int64]bool, len(rows))
+	for _, r := range rows {
+		if r.MethodID == 0 || seen[r.MethodID] {
+			continue
+		}
+		seen[r.MethodID] = true
+		ses, ok := s.sessionFor(r.MethodID)
+		if !ok {
+			continue
+		}
+		plan.Sessions = append(plan.Sessions, protocol.MethodSession{
+			Method: r.Method,
+			Base:   ses.Base,
+			Cookie: ses.Cookie,
+		})
 	}
 	return plan, nil
 }

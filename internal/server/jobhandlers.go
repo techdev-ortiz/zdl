@@ -91,6 +91,50 @@ func (s *Server) handleJobCancelMsg(ctx context.Context, payload []byte) (byte, 
 	return s.encodePlan(plan)
 }
 
+// handleJobSession abre otra vez la cuenta de un método y devuelve el plan
+// con la sesión nueva. El cliente lo usa cuando la cookie ya no vale.
+func (s *Server) handleJobSession(ctx context.Context, st *sessionState, payload []byte) (byte, []byte, error) {
+	req, err := protocol.DecodeJobSessionRequest(payload)
+	if err != nil || req.UID == "" || req.Method == "" {
+		return s.dispatchError(protocol.ErrCodeBadRequest, "petición de sesión inválida")
+	}
+	job, err := s.store.JobByUID(req.UID)
+	if err != nil {
+		return s.dispatchError(protocol.ErrCodeBadRequest, "trabajo desconocido")
+	}
+	lic, ok := s.currentLicense(st)
+	if !ok || job.LicenseID != lic.ID {
+		return s.dispatchError(protocol.ErrCodeUnauthorized, "licencia no autorizada")
+	}
+
+	rows, err := s.store.JobParts(job.ID)
+	if err != nil {
+		return s.dispatchError(protocol.ErrCodeBadRequest, err.Error())
+	}
+	methodID := int64(0)
+	for _, r := range rows {
+		if r.Method == req.Method && r.MethodID != 0 {
+			methodID = r.MethodID
+			break
+		}
+	}
+	if methodID == 0 {
+		return s.dispatchError(protocol.ErrCodeBadRequest, "método desconocido para este trabajo")
+	}
+	acc, err := s.store.AccountByID(methodID)
+	if err != nil {
+		return s.dispatchError(protocol.ErrCodeBadRequest, "cuenta del método no encontrada")
+	}
+	if _, err := s.openMethod(ctx, acc); err != nil {
+		return s.dispatchError(protocol.ErrCodeBadRequest, "no se pudo abrir la sesión del método")
+	}
+	plan, err := s.planFor(job)
+	if err != nil {
+		return s.dispatchError(protocol.ErrCodeBadRequest, err.Error())
+	}
+	return s.encodePlan(plan)
+}
+
 func (s *Server) planForUID(uid string) (protocol.JobPlan, error) {
 	job, err := s.store.JobByUID(uid)
 	if err != nil {
