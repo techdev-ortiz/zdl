@@ -1,7 +1,7 @@
 # Protocolo del canal de control de zdl
 
 Este documento describe el canal de control entre `zdl` y `zdl-server`.
-El canal lleva el saludo, la licencia y, más adelante, el plan de descarga.
+El canal lleva el saludo, la licencia y el plan de descarga.
 No lleva los bytes del archivo: las partes se bajan directo de cada página.
 
 ## 1. Transporte
@@ -41,8 +41,8 @@ Una consulta cabe en un nombre DNS, así que hay un límite duro:
 | Trama cifrada máxima del protocolo | 141 bytes |
 | Contenido máximo de un mensaje | 96 bytes |
 
-`protocol.MaxFrameSize` es 141. Si un mensaje no cabe, se rechaza con
-`protocol.ErrOversize` antes de salir. Un dominio más largo reduce el espacio;
+`protocol.MaxFrameSize` es 141. Un mensaje completo puede ser mucho más grande:
+se parte en trozos (sección 5). Un dominio más largo reduce el espacio;
 el transporte devuelve `transport.ErrTooLarge` si el nombre no cabe.
 
 ## 2. Claves
@@ -57,12 +57,12 @@ el transporte devuelve `transport.ErrTooLarge` si el nombre no cabe.
 Derivación, con HKDF-SHA256:
 
 ```
-compartido       = X25519(efímera_cliente, efímera_servidor)
-compartido_fijo  = X25519(efímera_cliente, fija_servidor)
-secreto          = compartido || compartido_fijo
-sal              = efímera_cliente_pub || efímera_servidor_pub
-clave_c2s        = HKDF(secreto, sal, "zdl-c2s-v1", 32)
-clave_s2c        = HKDF(secreto, sal, "zdl-s2c-v1", 32)
+compartido    = X25519(efímera_cliente, efímera_servidor)
+compartido_fijo = X25519(efímera_cliente, fija_servidor)
+secreto       = compartido || compartido_fijo
+sal           = efímera_cliente_pub || efímera_servidor_pub
+clave_c2s     = HKDF(secreto, sal, "zdl-c2s-v1", 32)
+clave_s2c     = HKDF(secreto, sal, "zdl-s2c-v1", 32)
 ```
 
 La clave del sobre de apertura es `HKDF(X25519(cliente_efímera, servidor_fija),
@@ -136,7 +136,53 @@ Nada de lo que viaja está en claro salvo los campos que hacen falta para
 enrutar y proteger el mensaje: prefijo, identificador de sesión y contador.
 Dentro del cifrado van la licencia, la huella y cualquier dato del trabajo.
 
-## 5. Reintento e identificador de mensaje
+## 5. Mensajes grandes: fragmentación
+
+Un mensaje completo pasa de 96 bytes (el plan con las direcciones y las
+credenciales de cinco métodos, por ejemplo). Por eso todo mensaje va partido en
+trozos, incluso los pequeños: un mensaje pequeño es un solo trozo.
+
+Cada trozo viaja en una trama normal, con el tipo `0x40` (trozo). Su contenido
+es:
+
+```
+tipo_mensaje (1) | total (2) | índice (2) | resumen SHA-256 (16) | datos (0..75)
+```
+
+- `tipo_mensaje`: el tipo del mensaje completo (`0x10`, `0x11`…).
+- `total`: número de trozos, de 1 a 65535.
+- `índice`: número de este trozo, desde 0.
+- `resumen`: los primeros 16 bytes del SHA-256 del mensaje completo.
+- `datos`: hasta 75 bytes.
+- Límites: 96 bytes por trozo, 8 MB por mensaje completo.
+
+El receptor junta los trozos por el `id_mensaje` de la trama. Aguanta trozos
+fuera de orden y trozos repetidos. Cuando tiene todos:
+
+1. Une los datos en orden de índice.
+2. Calcula el SHA-256 y lo compara con el resumen. Si no coincide, descarta el
+   mensaje y devuelve `protocol.ErrDigest`.
+
+### Acuses y respuestas
+
+- Por cada trozo el receptor contesta `0x41` (acuse) con el índice.
+- El trozo que completa el mensaje se procesa y la respuesta empieza a viajar en
+  la misma consulta, como `0x43` (trozo de respuesta).
+- El cliente pide los trozos de respuesta que falten con `0x42` (petición de
+  resultado), que lleva el índice.
+- La respuesta también se parte con la misma cabecera y el mismo resumen.
+
+### Pérdida y reintentos
+
+- Un trozo sin respuesta se repite con el mismo `id_mensaje` y el mismo índice.
+  El servidor lo reconoce por la trama y no repite el trabajo: si el mensaje ya
+  está completo, vuelve a mandar el resultado.
+- El cliente intenta cada trozo hasta 3 veces. Después corta con
+  `ErrNoResponse`; nunca se queda esperando para siempre.
+- El servidor guarda los mensajes a medias 5 minutos y las últimas 16 respuestas
+  de cada sesión.
+
+## 6. Reintento e identificador de mensaje
 
 Cada mensaje lleva un `id_mensaje` de 8 bytes aleatorios. Si se pierde la
 respuesta:
@@ -145,19 +191,24 @@ respuesta:
 2. El servidor reconoce el identificador, no repite el trabajo y vuelve a
    cifrar la misma respuesta con una secuencia nueva.
 
-El servidor guarda las últimas 64 respuestas de cada sesión. Un reintento no
+El servidor guarda las últimas 16 respuestas de cada sesión. Un reintento no
 cambia el resultado ni duplica efectos.
 
 El cliente intenta hasta 3 veces antes de devolver `ErrNoResponse`.
 
-## 6. Tipos de mensaje
+## 7. Tipos de mensaje
 
 | Código | Nombre | Dirección |
 |---|---|---|
 | `0x10` | saludo | cliente → servidor |
 | `0x11` | respuesta al saludo | servidor → cliente |
+| `0x20` | eco (pruebas) | cliente → servidor |
 | `0x30` | latido | cliente → servidor |
 | `0x31` | respuesta al latido | servidor → cliente |
+| `0x40` | trozo de mensaje | ambos |
+| `0x41` | acuse de trozo | receptor → emisor |
+| `0x42` | petición de trozo de respuesta | cliente → servidor |
+| `0x43` | trozo de respuesta | servidor → cliente |
 | `0x7f` | error | servidor → cliente |
 
 **Saludo** (`0x10`): licencia (texto), huella del equipo (texto, 32 caracteres
@@ -176,7 +227,7 @@ Códigos de error del servidor:
 | 2 | licencia no autorizada | 2 |
 | 4 | sin métodos configurados | 4 |
 
-## 7. Licencias
+## 8. Licencias
 
 El servidor comprueba la licencia en su base de datos al recibir el saludo:
 
@@ -188,7 +239,75 @@ El servidor comprueba la licencia en su base de datos al recibir el saludo:
 El cliente no decide nada sobre la licencia: solo recibe el resultado. La
 restricción vive solo en el servidor.
 
-## 8. Versión del protocolo
+## 9. Versión del protocolo
 
 `protocol.Version` es 1. Un número de versión distinto en la cabecera devuelve
 `crypto.ErrVersion` y la sesión no se abre.
+
+## 10. Clave pública fijada del servidor
+
+La consulta de arranque `ZDL-PUBKEY-REQ` viaja en claro: cualquiera puede
+contestar con otra clave. Para que un atacante no se ponga en medio, el cliente
+lleva grabada la clave pública del servidor de producción y la exige:
+
+- Si la clave recibida es distinta, el cliente corta con un mensaje claro:
+  «La clave pública del servidor no es la esperada». Muestra las dos huellas.
+- Para desarrollo y pruebas, la variable `ZDL_ALLOW_SERVER_KEY` acepta otra
+  clave, en hexadecimal. En producción no se define.
+- `zdl test` muestra la huella de la clave del servidor en cuatro grupos de
+  cuatro caracteres. Coincide con la que imprime `zdl-server keys show`.
+
+La huella son los primeros 8 bytes del SHA-256 de la clave pública, en
+hexadecimal y en mayúsculas.
+
+## 11. Trabajos de descarga
+
+El canal DNS solo lleva preguntas y respuestas cortas, así que el cliente pide
+el plan y luego baja las partes por HTTP, directo de cada página.
+
+| Código | Nombre | Dirección |
+|---|---|---|
+| `0x50` | pedir trabajo | cliente → servidor |
+| `0x51` | plan del trabajo | servidor → cliente |
+| `0x52` | informe del cliente | cliente → servidor |
+| `0x53` | cancelar trabajo | cliente → servidor |
+| `0x54` | archivo completo | cliente → servidor |
+
+### Flujo
+
+1. `zdl <enlace>` manda `0x50` con el enlace, el trabajo a retomar (o vacío) y
+   el número de partes en paralelo.
+2. El servidor crea el trabajo y contesta un plan con estado `preparando`.
+   Mientras tanto baja el archivo de internet, lo parte y publica las partes.
+3. El cliente pregunta con `0x52` (sin partes fallidas) cada 200 ms hasta que
+   el plan está `listo`.
+4. El cliente baja cada parte por su `url`, comprueba el SHA-256 de la parte y
+   la escribe en su sitio del archivo.
+5. Si una parte falla, manda `0x52` con la lista de partes fallidas. El
+   servidor vuelve a publicar esas partes con otro método, sube la `revision`
+   y devuelve el plan nuevo. El cliente reintenta solo esas partes: lo bajado
+   no se pierde.
+6. Al terminar, manda `0x54`. El servidor comprueba que todas las partes están
+   listas, las borra de las páginas y deja el trabajo en `completado`.
+
+### El plan
+
+```
+uid, nombre, hash del archivo completo, estado, mensaje, revisión,
+tamaño, tamaño de parte, partes[]
+
+parte: número, posición, tamaño, hash SHA-256, método, url, estado
+```
+
+El plan de un archivo de 20 MB en partes de 2 MB ocupa unos 1.5 KB, así que
+viaja en trozos como cualquier mensaje grande.
+
+### Estados
+
+- Trabajo: `preparando`, `listo`, `bajando`, `completado`, `cancelado`,
+  `caducado`, `fallido`.
+- Parte: `pendiente`, `lista`, `fallida`.
+
+Un trabajo sin actividad durante 24 horas caduca: el servidor borra sus partes
+de las páginas y lo anota en el registro. `zdl -c` retoma un trabajo empezado
+con su identificador.
