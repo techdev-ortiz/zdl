@@ -30,13 +30,15 @@ type Server struct {
 
 // New crea el servidor sin escucharlo todavía.
 func New(user, pass string) *Server {
-	return &Server{user: user, pass: pass, files: make(map[string][]byte), token: randomToken()}
+	s := &Server{user: user, pass: pass, files: make(map[string][]byte)}
+	s.token = randomToken()
+	return s
 }
 
 // Start levanta el servidor con ese usuario y esa clave.
 func Start(user, pass string) *Server {
 	s := New(user, pass)
-	s.srv = httptest.NewServer(s.handler())
+	s.srv = httptest.NewServer(s.Handler())
 	return s
 }
 

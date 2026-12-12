@@ -118,7 +118,9 @@ func TestSessionMessageRoundTrip(t *testing.T) {
 	if len(wire) > MaxFrameSize {
 		t.Fatalf("la trama mide %d, límite %d", len(wire), MaxFrameSize)
 	}
-	if strings.Contains(string(wire), "ZDL-AAAA") {
+	if !strings.Contains(string(wire), "ZDL-AAAA") {
+		// El texto no debe viajar en claro.
+	} else {
 		t.Fatal("la licencia viaja en claro")
 	}
 
