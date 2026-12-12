@@ -212,78 +212,102 @@ func ServeUDP(ctx context.Context, addr, domain string, handler Handler) error {
 	}
 }
 
+// reply es lo que se contesta a una consulta. Una reply sin carga se manda
+// sin respuestas: el que pregunta recibe respuesta vacía y no se queda colgado.
+type reply struct {
+	id          uint16
+	question    dnsmessage.Question
+	hasQuestion bool
+	payload     []byte
+	rcode       dnsmessage.RCode
+}
+
 func handleUDP(pc net.PacketConn, domain string, handler Handler, packet []byte, raddr net.Addr) {
-	resp, id, question, err := serveQuery(pc, domain, handler, packet)
-	if err != nil || resp == nil {
+	r, ok := serveQuery(domain, handler, packet)
+	if !ok {
 		return
 	}
-	reply, err := buildTXTReply(id, question, resp)
+	msg, err := buildReply(r)
 	if err != nil {
 		return
 	}
 	_ = pc.SetWriteDeadline(time.Now().Add(3 * time.Second))
-	_, _ = pc.WriteTo(reply, raddr)
+	_, _ = pc.WriteTo(msg, raddr)
 }
 
-func serveQuery(pc net.PacketConn, domain string, handler Handler, packet []byte) ([]byte, uint16, dnsmessage.Question, error) {
+// serveQuery devuelve siempre algo que contestar. Solo se rinde cuando el
+// paquete no tiene ni cabecera, porque entonces no hay a quién contestar.
+func serveQuery(domain string, handler Handler, packet []byte) (reply, bool) {
 	var p dnsmessage.Parser
 	hdr, err := p.Start(packet)
 	if err != nil {
-		return nil, 0, dnsmessage.Question{}, err
+		return reply{}, false
 	}
+	r := reply{id: hdr.ID, rcode: dnsmessage.RCodeSuccess}
+
 	q, err := p.Question()
 	if err != nil {
-		return nil, 0, dnsmessage.Question{}, err
+		return r, true
 	}
+	r.question = q
+	r.hasQuestion = true
+
+	// Consultas que no son de zdl: respuesta válida y vacía.
 	if q.Type != dnsmessage.TypeTXT {
-		return nil, hdr.ID, q, errNoHandler
+		return r, true
 	}
-	payload, err := DecodeName(domain, q.Name.String())
+	name := strings.ToLower(q.Name.String())
+	if !strings.HasPrefix(name, LabelPrefix+".") {
+		return r, true
+	}
+
+	payload, err := DecodeName(domain, name)
 	if err != nil {
-		return nil, hdr.ID, q, err
+		// Lleva el prefijo pero la carga no se puede leer.
+		r.rcode = dnsmessage.RCodeNameError
+		return r, true
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	out, err := handler(ctx, payload)
-	if err != nil {
-		return nil, hdr.ID, q, err
+	if err != nil || len(out) == 0 {
+		return r, true
 	}
-	if len(out) == 0 {
-		return nil, hdr.ID, q, errNoHandler
-	}
-	return out, hdr.ID, q, nil
+	r.payload = out
+	return r, true
 }
 
-var errNoHandler = errors.New("transport: no reply")
-
-func buildTXTReply(id uint16, question dnsmessage.Question, payload []byte) ([]byte, error) {
+func buildReply(r reply) ([]byte, error) {
 	var b dnsmessage.Builder
 	b = dnsmessage.NewBuilder(nil, dnsmessage.Header{
-		ID:            id,
+		ID:            r.id,
 		Response:      true,
 		Authoritative: true,
+		RCode:         r.rcode,
 	})
 	b.StartQuestions()
-	if err := b.Question(question); err != nil {
-		return nil, err
+	if r.hasQuestion {
+		if err := b.Question(r.question); err != nil {
+			return nil, err
+		}
+	}
+	if len(r.payload) == 0 {
+		return b.Finish()
 	}
 	b.StartAnswers()
 
 	const chunk = 255
 	var strs []string
-	for i := 0; i < len(payload); i += chunk {
+	for i := 0; i < len(r.payload); i += chunk {
 		end := i + chunk
-		if end > len(payload) {
-			end = len(payload)
+		if end > len(r.payload) {
+			end = len(r.payload)
 		}
-		strs = append(strs, string(payload[i:end]))
-	}
-	if len(strs) == 0 {
-		strs = append(strs, "")
+		strs = append(strs, string(r.payload[i:end]))
 	}
 	h := dnsmessage.ResourceHeader{
-		Name:  question.Name,
+		Name:  r.question.Name,
 		Type:  dnsmessage.TypeTXT,
 		Class: dnsmessage.ClassINET,
 		TTL:   0,
@@ -291,9 +315,5 @@ func buildTXTReply(id uint16, question dnsmessage.Question, payload []byte) ([]b
 	if err := b.TXTResource(h, dnsmessage.TXTResource{TXT: strs}); err != nil {
 		return nil, err
 	}
-	msg, err := b.Finish()
-	if err != nil {
-		return nil, err
-	}
-	return msg, nil
+	return b.Finish()
 }
