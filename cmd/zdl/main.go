@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
 	"time"
 
@@ -158,6 +159,8 @@ func cmdTest(cfg *client.Config, opts options, out, errw io.Writer) int {
 
 	fmt.Fprintln(out, "")
 	fmt.Fprintln(out, "Servidor:            "+cfg.Server)
+	fmt.Fprintln(out, "Huella del servidor: "+conn.ServerKeyFingerprint)
+	fmt.Fprintln(out, "Clave del servidor:  la clave fijada en el cliente coincide")
 	fmt.Fprintln(out, "Versión del servidor: "+ack.ServerVersion)
 	fmt.Fprintln(out, "Licencia:            "+protocol.Mask(cfg.License))
 	estado := "autorizada"
@@ -194,20 +197,40 @@ func cmdDownload(cfg *client.Config, opts options, link string, width int, color
 	}
 	defer conn.Close()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
 
 	ack, err := conn.Greeting(ctx)
 	if err != nil {
 		return reportError(err, out, errw)
 	}
 	if ack.Methods == 0 {
-		fmt.Fprintln(errw, "No hay métodos configurados en el servidor.")
-		fmt.Fprintln(errw, "El servidor todavía no tiene páginas donde publicar las partes.")
+		fmt.Fprintln(errw, "Ningún método responde: el servidor no tiene páginas configuradas.")
 		return codeNoMethods
 	}
-	fmt.Fprintln(errw, "El servidor tiene métodos, pero la descarga real aún no está en esta versión.")
-	return codeError
+
+	result, err := client.Download(ctx, conn, link, client.DownloadOptions{
+		Output:  opts.Output,
+		Parts:   opts.Parts,
+		Resume:  opts.Resume,
+		Verbose: opts.Verbose && !opts.Silence,
+	}, out)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			fmt.Fprintln(errw, "Descarga interrumpida. Sigue con `zdl -c "+link+"`.")
+			return codeError
+		}
+		return reportError(err, out, errw)
+	}
+	if !opts.Silence {
+		fmt.Fprintf(out, "%s listo · %s · %s · %s/s de media\n",
+			result.Path,
+			client.HumanBytes(float64(result.Size)),
+			client.HumanDuration(result.Elapsed),
+			client.HumanBytes(result.AvgBps),
+		)
+	}
+	return codeOK
 }
 
 func openConn(cfg *client.Config, out, errw io.Writer) (*client.Conn, int) {
@@ -224,6 +247,11 @@ func openConn(cfg *client.Config, out, errw io.Writer) (*client.Conn, int) {
 
 func reportError(err error, out, errw io.Writer) int {
 	switch {
+	case client.IsKeyMismatch(err):
+		fmt.Fprintln(errw, "La clave pública del servidor no es la esperada.")
+		fmt.Fprintln(errw, "Puede ser un ataque de intermediario o un servidor distinto.")
+		fmt.Fprintln(errw, err.Error())
+		return codeError
 	case client.IsUnauthorized(err):
 		fmt.Fprintln(errw, "Licencia no autorizada.")
 		fmt.Fprintln(errw, err.Error())
@@ -233,9 +261,17 @@ func reportError(err error, out, errw io.Writer) int {
 		fmt.Fprintln(errw, "Comprueba tu conexión o el dominio configurado con `zdl server`.")
 		return codeNoDNS
 	case client.IsDamaged(err):
-		fmt.Fprintln(errw, "Respuesta dañada o manipulada.")
+		fmt.Fprintln(errw, "Archivo dañado o respuesta manipulada.")
 		fmt.Fprintln(errw, err.Error())
 		return codeDamaged
+	case errors.Is(err, client.ErrNoMethods):
+		fmt.Fprintln(errw, "Ningún método responde ahora mismo.")
+		fmt.Fprintln(errw, "Los métodos del servidor están caídos. Prueba más tarde.")
+		return codeNoMethods
+	case errors.Is(err, client.ErrJobFailed):
+		fmt.Fprintln(errw, "El servidor no pudo preparar la descarga.")
+		fmt.Fprintln(errw, err.Error())
+		return codeError
 	case errors.Is(err, context.DeadlineExceeded):
 		fmt.Fprintln(errw, "Sin respuesta del servidor DNS.")
 		return codeNoDNS
@@ -338,8 +374,7 @@ Opciones de descarga:
   -c, --continue                continúa una descarga empezada
   -p, --parts <n>               número de partes en paralelo (1 a 64)
   -q, --silence                 sin animación ni barra
-  -v, --verbose                 más detalle
-      --test                    prueba el plan sin bajar el archivo
+  -v, --verbose                 detalle por parte y método
 
 Códigos de salida:
   0 bien            1 error general     2 licencia no autorizada
