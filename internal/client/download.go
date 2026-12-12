@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -11,12 +12,19 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/techdev-ortiz/zdl/internal/protocol"
 )
+
+// afterPlanForTest permite a las pruebas invalidar la sesión antes de bajar.
+var afterPlanForTest func(plan *protocol.JobPlan)
+
+// refreshForTest cuenta las sesiones nuevas pedidas en las pruebas.
+var refreshForTest atomic.Int64
 
 // Errores de la descarga.
 var (
@@ -77,6 +85,19 @@ func (c *Conn) ReportJob(ctx context.Context, report protocol.JobReport) (protoc
 		return protocol.JobPlan{}, err
 	}
 	kind, resp, err := c.request(ctx, protocol.KindJobReport, body)
+	if err != nil {
+		return protocol.JobPlan{}, err
+	}
+	return decodePlan(kind, resp)
+}
+
+// RefreshSession pide al servidor una sesión nueva de un método.
+func (c *Conn) RefreshSession(ctx context.Context, uid, method string) (protocol.JobPlan, error) {
+	body, err := protocol.EncodeJobSessionRequest(protocol.JobSessionRequest{UID: uid, Method: method})
+	if err != nil {
+		return protocol.JobPlan{}, err
+	}
+	kind, resp, err := c.request(ctx, protocol.KindJobSession, body)
 	if err != nil {
 		return protocol.JobPlan{}, err
 	}
@@ -178,6 +199,11 @@ func Download(ctx context.Context, conn *Conn, link string, opts DownloadOptions
 	if len(plan.Parts) == 0 {
 		return result, fmt.Errorf("%w: el plan no trae partes", ErrJobFailed)
 	}
+	if afterPlanForTest != nil {
+		afterPlanForTest(&plan)
+	}
+	// El plan trae la sesión de cada método: se usa para bajar sin entrar.
+	book := newSessionBook(plan.Sessions)
 
 	if dir := filepath.Dir(output); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -260,7 +286,7 @@ func Download(ctx context.Context, conn *Conn, link string, opts DownloadOptions
 		}
 	}()
 
-	err = runWorkers(ctx, conn, &plan, file, opts, doneSet, statePath, &partsDone, &bytesNow, workers, out)
+	err = runWorkers(ctx, conn, &plan, file, opts, doneSet, statePath, &partsDone, &bytesNow, workers, out, book)
 	close(stop)
 	<-progressDone
 	elapsed := time.Since(start)
@@ -299,7 +325,7 @@ func Download(ctx context.Context, conn *Conn, link string, opts DownloadOptions
 }
 
 // runWorkers baja las partes que faltan en paralelo y repite las perdidas.
-func runWorkers(ctx context.Context, conn *Conn, plan *protocol.JobPlan, file *os.File, opts DownloadOptions, doneSet map[int]bool, statePath string, partsDone, bytesNow *atomic.Int64, workers int, out io.Writer) error {
+func runWorkers(ctx context.Context, conn *Conn, plan *protocol.JobPlan, file *os.File, opts DownloadOptions, doneSet map[int]bool, statePath string, partsDone, bytesNow *atomic.Int64, workers int, out io.Writer, book *sessionBook) error {
 	client := &http.Client{Timeout: 5 * time.Minute}
 
 	for round := 0; round < 5; round++ {
@@ -324,7 +350,7 @@ func runWorkers(ctx context.Context, conn *Conn, plan *protocol.JobPlan, file *o
 			go func() {
 				defer wg.Done()
 				for part := range queue {
-					if err := downloadPart(ctx, client, part, file); err != nil {
+					if err := downloadPart(ctx, conn, client, plan.UID, part, file, book); err != nil {
 						mu.Lock()
 						failed = append(failed, part.Index)
 						mu.Unlock()
@@ -373,16 +399,80 @@ func runWorkers(ctx context.Context, conn *Conn, plan *protocol.JobPlan, file *o
 	return fmt.Errorf("%w: quedan partes sin bajar", ErrPart)
 }
 
-// downloadPart baja una parte, comprueba su hash y la escribe en su sitio.
-func downloadPart(ctx context.Context, client *http.Client, part protocol.JobPart, file *os.File) error {
+// sessionBook guarda la sesión de cada método y la renueva si caduca.
+type sessionBook struct {
+	mu sync.Mutex
+	m  map[string]protocol.MethodSession
+}
+
+func newSessionBook(list []protocol.MethodSession) *sessionBook {
+	b := &sessionBook{m: make(map[string]protocol.MethodSession, len(list))}
+	for _, s := range list {
+		b.m[s.Method] = s
+	}
+	return b
+}
+
+func (b *sessionBook) get(method string) protocol.MethodSession {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.m[method]
+}
+
+// refresh pide una sesión nueva. Si otro worker ya la renovó, usa esa.
+func (b *sessionBook) refresh(ctx context.Context, conn *Conn, uid, method, stale string) (protocol.MethodSession, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if cur, ok := b.m[method]; ok && cur.Cookie != "" && cur.Cookie != stale {
+		return cur, nil
+	}
+	plan, err := conn.RefreshSession(ctx, uid, method)
+	if err != nil {
+		return protocol.MethodSession{}, err
+	}
+	for _, s := range plan.Sessions {
+		if s.Method == method && s.Cookie != "" {
+			b.m[method] = s
+			return s, nil
+		}
+	}
+	return protocol.MethodSession{}, fmt.Errorf("%w: el servidor no devolvió la sesión del método", ErrPart)
+}
+
+// looksLikeErrorPage dice si la respuesta parece un aviso de la página y no
+// el archivo. Una página de error no se debe guardar como parte.
+func looksLikeErrorPage(resp *http.Response, body []byte, size int64) bool {
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "json") || strings.Contains(ct, "html") || strings.Contains(ct, "text/plain") {
+		return true
+	}
+	if int64(len(body)) == size {
+		return false
+	}
+	trim := bytes.TrimSpace(body)
+	if len(trim) == 0 {
+		return false
+	}
+	return trim[0] == '{' || trim[0] == '<'
+}
+
+// downloadPart baja una parte, comprueba tamaño y hash y la escribe en su sitio.
+// Si la página pide sesión o devuelve un aviso, pide una sesión nueva y
+// reintenta la parte una vez.
+func downloadPart(ctx context.Context, conn *Conn, client *http.Client, uid string, part protocol.JobPart, file *os.File, book *sessionBook) error {
 	if part.URL == "" {
 		return ErrPart
 	}
 	var lastErr error
+	refreshed := false
 	for attempt := 0; attempt < 3; attempt++ {
+		cookie := book.get(part.Method).Cookie
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, part.URL, nil)
 		if err != nil {
 			return err
+		}
+		if cookie != "" {
+			req.Header.Set("Cookie", cookie)
 		}
 		resp, err := client.Do(req)
 		if err != nil {
@@ -395,8 +485,30 @@ func downloadPart(ctx context.Context, client *http.Client, part protocol.JobPar
 			lastErr = err
 			continue
 		}
+
+		needsSession := resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusUnauthorized
+		if resp.StatusCode == http.StatusOK && looksLikeErrorPage(resp, body, part.Size) {
+			needsSession = true
+		}
+		if needsSession {
+			if refreshed {
+				lastErr = fmt.Errorf("%w: la sesión del método %s no vale", ErrPart, part.Method)
+				continue
+			}
+			refreshed = true
+			if _, err := book.refresh(ctx, conn, uid, part.Method, cookie); err != nil {
+				lastErr = fmt.Errorf("%w: %v", ErrPart, err)
+				continue
+			}
+			refreshForTest.Add(1)
+			continue
+		}
 		if resp.StatusCode != http.StatusOK {
 			lastErr = fmt.Errorf("%w: %s", ErrPart, resp.Status)
+			continue
+		}
+		if int64(len(body)) != part.Size {
+			lastErr = fmt.Errorf("%w: la parte %d mide %d, se esperaban %d", ErrDamaged, part.Index+1, len(body), part.Size)
 			continue
 		}
 		if part.SHA256 != "" {
