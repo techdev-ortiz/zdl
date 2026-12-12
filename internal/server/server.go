@@ -13,6 +13,7 @@ import (
 	"github.com/techdev-ortiz/zdl/internal/crypto"
 	"github.com/techdev-ortiz/zdl/internal/methods"
 	"github.com/techdev-ortiz/zdl/internal/methods/httpfile"
+	"github.com/techdev-ortiz/zdl/internal/methods/revenfermeria"
 	"github.com/techdev-ortiz/zdl/internal/protocol"
 	"github.com/techdev-ortiz/zdl/internal/store"
 	"github.com/techdev-ortiz/zdl/internal/transport"
@@ -94,6 +95,9 @@ func New(cfg Config, st *store.Store) (*Server, error) {
 	}
 	registry := methods.NewRegistry()
 	if err := registry.Register(func() methods.Method { return httpfile.New() }); err != nil {
+		return nil, err
+	}
+	if err := registry.Register(func() methods.Method { return revenfermeria.New() }); err != nil {
 		return nil, err
 	}
 	if cfg.Methods {
