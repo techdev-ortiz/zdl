@@ -1,0 +1,15 @@
+# Binarios
+/zdl
+/zdl-server
+/bin/
+
+# Datos locales
+.env
+*.db
+*.db-wal
+*.db-shm
+zdl-key.txt
+
+# Varios
+.DS_Store
+*.log
