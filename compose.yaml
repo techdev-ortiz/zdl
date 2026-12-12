@@ -1,0 +1,35 @@
+# zdl-server para el VPS.
+#
+#   docker compose up -d --build
+#   docker compose logs -f
+#
+# El panel queda en 127.0.0.1:4100 (solo local: el proxy entra por ahí).
+# El control DNS queda en UDP 5353 (el 53 lo usa el DNS del servidor).
+
+services:
+  zdl-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: zdl-server:latest
+    container_name: zdl-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Rutas dentro del contenedor: la base y las claves viven en el volumen.
+      ZDL_DB_PATH: /datos/zdl.db
+      ZDL_KEY_PATH: /datos/zdl-key.txt
+      ZDL_HTTP_ADDR: 0.0.0.0:4100
+      ZDL_DNS_ADDR: 0.0.0.0:5353
+      ZDL_WEB_DIR: /app/web
+    ports:
+      - "127.0.0.1:4100:4100/tcp"
+      - "5353:5353/udp"
+    volumes:
+      - ./datos:/datos
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/zdl-server", "version"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
