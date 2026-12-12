@@ -1,154 +1,867 @@
 <!doctype html>
 <html lang="es">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>zdl · panel</title>
-  <style>
-    :root {
-      --azul-1: #081c58;
-      --azul-2: #1565d8;
-      --azul-3: #2ea2ff;
-      --azul-4: #96e2ff;
-      --fondo: #050b18;
-      --panel: #0b1428;
-      --borde: #1b2a4a;
-      --texto: #e6eefc;
-      --tenue: #8aa0c4;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: var(--fondo);
-      color: var(--texto);
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      display: flex;
-      flex-direction: column;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 14px 20px;
-      border-bottom: 1px solid var(--borde);
-      flex-wrap: wrap;
-    }
-    .marca {
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: 0.5px;
-      background: linear-gradient(90deg, var(--azul-1), var(--azul-2), var(--azul-3), var(--azul-4));
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-    nav { display: flex; gap: 6px; flex-wrap: wrap; }
-    nav button {
-      background: transparent;
-      color: var(--tenue);
-      border: 1px solid transparent;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font: inherit;
-      cursor: pointer;
-    }
-    nav button:focus-visible, nav button:hover { color: var(--texto); border-color: var(--borde); }
-    nav button[aria-selected="true"] {
-      color: #fff;
-      background: linear-gradient(180deg, var(--azul-2), var(--azul-1));
-      border-color: var(--azul-3);
-    }
-    main { flex: 1; padding: 20px; }
-    section { display: none; }
-    section[data-visible="true"] { display: block; }
-    h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
-    p { color: var(--tenue); margin: 0 0 16px; max-width: 60ch; }
-    .caja {
-      background: var(--panel);
-      border: 1px solid var(--borde);
-      border-radius: 12px;
-      padding: 16px;
-      max-width: 720px;
-    }
-    .fila { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--borde); }
-    .fila:last-child { border-bottom: 0; }
-    .fila span:last-child { color: var(--tenue); }
-    footer { padding: 14px 20px; border-top: 1px solid var(--borde); color: var(--tenue); font-size: 13px; }
-    @media (max-width: 480px) {
-      header { padding: 12px 14px; }
-      main { padding: 14px; }
-      .marca { font-size: 18px; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zdl · panel</title>
+<style>
+  :root {
+    --azul-1: #081c58;
+    --azul-2: #1565d8;
+    --azul-3: #2ea2ff;
+    --azul-4: #96e2ff;
+    --fondo: #050b18;
+    --panel: #0b1428;
+    --panel-2: #0f1c34;
+    --borde: #1b2a4a;
+    --texto: #e6eefc;
+    --tenue: #8aa0c4;
+    --verde: #35d07f;
+    --rojo: #ff6b6b;
+    --amarillo: #ffc857;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: linear-gradient(180deg, #04070f 0%, var(--fondo) 50%, #040812 100%);
+    color: var(--texto);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 15px;
+    line-height: 1.45;
+  }
+  a { color: var(--azul-3); }
+  button, input, textarea, select {
+    font: inherit;
+    color: inherit;
+  }
+  .marca {
+    font-size: 19px;
+    font-weight: 700;
+    letter-spacing: .4px;
+    background: linear-gradient(90deg, var(--azul-1), var(--azul-2), var(--azul-3), var(--azul-4));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    white-space: nowrap;
+  }
+  .oculto { display: none !important; }
+
+  /* Entrada */
+  #entrada {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .entrada-caja {
+    width: 100%;
+    max-width: 380px;
+    background: var(--panel);
+    border: 1px solid var(--borde);
+    border-radius: 16px;
+    padding: 24px;
+  }
+  .entrada-caja p { color: var(--tenue); margin: 8px 0 18px; font-size: 14px; }
+  label { display: block; font-size: 13px; color: var(--tenue); margin: 0 0 6px; }
+  input, textarea, select {
+    width: 100%;
+    background: #081226;
+    border: 1px solid var(--borde);
+    border-radius: 10px;
+    padding: 10px 12px;
+    outline: none;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--azul-3); }
+  .campo { margin-bottom: 14px; }
+  .boton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid var(--azul-3);
+    background: linear-gradient(180deg, var(--azul-2), var(--azul-1));
+    color: #fff;
+    border-radius: 10px;
+    padding: 10px 14px;
+    cursor: pointer;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .boton:hover { filter: brightness(1.12); }
+  .boton.ancho { width: 100%; }
+  .boton.suave {
+    background: transparent;
+    border-color: var(--borde);
+    color: var(--texto);
+  }
+  .boton.peligro { border-color: #7a2230; background: #3a0f18; }
+  .boton:disabled { opacity: .55; cursor: default; }
+  .aviso { font-size: 13px; color: var(--amarillo); min-height: 18px; margin-top: 10px; }
+  .ok { color: var(--verde); }
+
+  /* Cabecera */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--borde);
+    background: rgba(6, 12, 24, .9);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    backdrop-filter: blur(6px);
+  }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  nav button {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--tenue);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  nav button:hover { color: var(--texto); border-color: var(--borde); }
+  nav button[aria-selected="true"] {
+    color: #fff;
+    background: linear-gradient(180deg, var(--azul-2), var(--azul-1));
+    border-color: var(--azul-3);
+  }
+  main { padding: 16px; max-width: 1100px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 22px 0 8px; color: var(--texto); }
+  .sub { color: var(--tenue); font-size: 13px; margin: 0 0 14px; }
+
+  /* Tarjetas */
+  .rejilla {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .tarjeta {
+    background: var(--panel);
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .tarjeta .etiqueta { color: var(--tenue); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+  .tarjeta .valor { font-size: 22px; font-weight: 650; margin-top: 4px; }
+  .tarjeta .detalle { color: var(--tenue); font-size: 12px; margin-top: 2px; }
+
+  .lista { display: flex; flex-direction: column; gap: 8px; }
+  .fila {
+    background: var(--panel);
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .fila .principal { min-width: 0; flex: 1 1 220px; }
+  .fila .titulo { font-weight: 600; overflow-wrap: anywhere; }
+  .fila .meta { color: var(--tenue); font-size: 12.5px; margin-top: 3px; overflow-wrap: anywhere; }
+  .acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+  .acciones .boton { padding: 6px 10px; font-size: 12.5px; }
+  .insignia {
+    display: inline-block;
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--borde);
+    color: var(--tenue);
+  }
+  .insignia.activa { color: var(--verde); border-color: #1e5c3c; background: #072316; }
+  .insignia.revocada { color: var(--rojo); border-color: #63242c; background: #280d12; }
+  .punto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .punto.verde { background: var(--verde); box-shadow: 0 0 8px rgba(53, 208, 127, .7); }
+  .punto.rojo { background: var(--rojo); box-shadow: 0 0 8px rgba(255, 107, 107, .6); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--borde); overflow-wrap: anywhere; }
+  th { color: var(--tenue); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .3px; }
+  .tabla-envoltura { overflow-x: auto; }
+
+  .grafica { display: flex; gap: 6px; align-items: flex-end; height: 96px; margin: 8px 0 4px; }
+  .grafica .barra { flex: 1; background: linear-gradient(180deg, var(--azul-3), var(--azul-1)); border-radius: 4px 4px 0 0; min-height: 3px; }
+  .grafica .dia { font-size: 10.5px; color: var(--tenue); text-align: center; margin-top: 4px; }
+
+  /* Modal */
+  #modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 5, 12, .72);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 16px;
+    overflow-y: auto;
+    z-index: 20;
+  }
+  .modal-caja {
+    width: 100%;
+    max-width: 640px;
+    background: var(--panel-2);
+    border: 1px solid var(--borde);
+    border-radius: 16px;
+    padding: 18px;
+    margin: 8vh 0 24px;
+  }
+  .modal-caja h2 { margin-top: 0; }
+  .clave {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 17px;
+    letter-spacing: .5px;
+    background: #071224;
+    border: 1px dashed var(--azul-3);
+    border-radius: 10px;
+    padding: 12px;
+    text-align: center;
+    overflow-wrap: anywhere;
+    margin: 10px 0;
+  }
+  .barra-superior { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .cargando { color: var(--tenue); font-size: 13px; }
+  @media (max-width: 480px) {
+    main { padding: 12px; }
+    header { padding: 10px 12px; }
+    .tarjeta .valor { font-size: 19px; }
+    .modal-caja { margin-top: 4vh; }
+  }
+</style>
 </head>
 <body>
+
+<div id="entrada">
+  <div class="entrada-caja">
+    <div class="marca">TechDev · zdl</div>
+    <p>Panel de control. Entra con el correo autorizado.</p>
+    <form id="form-correo">
+      <div class="campo">
+        <label for="correo">Correo</label>
+        <input id="correo" type="email" autocomplete="email" placeholder="tu@correo" required>
+      </div>
+      <button class="boton ancho" type="submit" id="btn-enviar">Iniciar sesión</button>
+    </form>
+    <div id="paso-codigo" class="oculto">
+      <div class="campo">
+        <label for="codigo">Código del correo</label>
+        <input id="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+      </div>
+      <button class="boton ancho" id="btn-entrar">Entrar</button>
+      <button class="boton suave ancho" id="btn-otro" style="margin-top:8px">Usar otro correo</button>
+    </div>
+    <div class="aviso" id="aviso-entrada"></div>
+  </div>
+</div>
+
+<div id="app" class="oculto">
   <header>
     <div class="marca">TechDev · zdl</div>
-    <nav role="tablist" aria-label="Vistas del panel">
-      <button role="tab" aria-selected="true" data-view="resumen">Resumen</button>
-      <button role="tab" aria-selected="false" data-view="licencias">Licencias</button>
-      <button role="tab" aria-selected="false" data-view="metodos">Métodos</button>
-      <button role="tab" aria-selected="false" data-view="descargas">Descargas</button>
-      <button role="tab" aria-selected="false" data-view="registro">Registro</button>
-      <button role="tab" aria-selected="false" data-view="ajustes">Ajustes</button>
+    <nav role="tablist" id="menu">
+      <button role="tab" aria-selected="true" data-vista="resumen">Resumen</button>
+      <button role="tab" aria-selected="false" data-vista="licencias">Licencias</button>
+      <button role="tab" aria-selected="false" data-vista="metodos">Métodos</button>
+      <button role="tab" aria-selected="false" data-vista="descargas">Descargas</button>
+      <button role="tab" aria-selected="false" data-vista="registro">Registro</button>
+      <button role="tab" aria-selected="false" data-vista="ajustes">Ajustes</button>
     </nav>
+    <button class="boton suave" id="btn-salir">Salir</button>
   </header>
+  <main id="vista"></main>
+</div>
 
-  <main>
-    <section id="resumen" data-visible="true">
-      <h1>Resumen</h1>
-      <p>Esqueleto del panel. Las cifras reales llegan con la tarea de licencias y panel.</p>
-      <div class="caja">
-        <div class="fila"><span>Licencias activas</span><span>—</span></div>
-        <div class="fila"><span>Descargas de hoy</span><span>—</span></div>
-        <div class="fila"><span>Métodos configurados</span><span>—</span></div>
-        <div class="fila"><span>Estado del canal DNS</span><span>sin datos</span></div>
-      </div>
-    </section>
+<div id="modal" class="oculto"></div>
 
-    <section id="licencias">
-      <h1>Licencias</h1>
-      <p>Aquí se crearán y revocarán las licencias, una por equipo.</p>
-      <div class="caja"><div class="fila"><span>Sin licencias todavía</span><span>—</span></div></div>
-    </section>
+<script>
+"use strict";
 
-    <section id="metodos">
-      <h1>Métodos</h1>
-      <p>Cada método es un módulo del servidor con su límite de parte.</p>
-      <div class="caja"><div class="fila"><span>Método local de prueba</span><span>—</span></div></div>
-    </section>
+const estado = { vista: "resumen", licencia: null, metodo: null, cargando: false };
 
-    <section id="descargas">
-      <h1>Descargas</h1>
-      <p>Lista de trabajos, partes y estado de cada descarga.</p>
-      <div class="caja"><div class="fila"><span>Sin trabajos</span><span>—</span></div></div>
-    </section>
+const fmtBytes = (v) => {
+  v = Number(v) || 0;
+  if (v < 1024) return v + " B";
+  const u = ["KB", "MB", "GB", "TB"];
+  let x = v;
+  for (const n of u) { x /= 1024; if (x < 1024) return x.toFixed(1) + " " + n; }
+  return x.toFixed(1) + " PB";
+};
+const fmtVel = (v) => fmtBytes(v) + "/s";
+const fmtFecha = (s) => {
+  if (!s) return "—";
+  const d = new Date(s);
+  if (isNaN(d)) return "—";
+  return d.toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+};
+const fmtMs = (v) => (v ? v + " ms" : "—");
+const Bar = (pct) => {
+  pct = Math.max(0, Math.min(100, Number(pct) || 0));
+  const n = Math.round(pct / 5);
+  return `<span style="letter-spacing:1px"><span style="color:var(--azul-3)">${"\u2588".repeat(n)}</span><span style="color:#22314e">${"\u2591".repeat(20 - n)}</span></span>`;
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-    <section id="registro">
-      <h1>Registro</h1>
-      <p>Eventos del servidor: licencias, equipos y rechazos.</p>
-      <div class="caja"><div class="fila"><span>Sin eventos</span><span>—</span></div></div>
-    </section>
+async function api(ruta, opciones = {}) {
+  const r = await fetch(ruta, {
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    ...opciones,
+  });
+  if (r.status === 401) {
+    mostrarEntrada();
+    throw new Error("sin sesión");
+  }
+  let datos = null;
+  try { datos = await r.json(); } catch (e) { datos = null; }
+  if (!r.ok) throw new Error((datos && datos.error) || "error del servidor");
+  return datos;
+}
 
-    <section id="ajustes">
-      <h1>Ajustes</h1>
-      <p>Ajustes del servicio y de los métodos.</p>
-      <div class="caja"><div class="fila"><span>Dominio del canal</span><span>dns.techdev.cu</span></div></div>
-    </section>
-  </main>
+function mostrarEntrada() {
+  document.getElementById("app").classList.add("oculto");
+  document.getElementById("entrada").classList.remove("oculto");
+  cerrarModal();
+}
 
-  <footer>TechDev · zdl 0.1.0 · esqueleto del panel, sin datos reales</footer>
+function mostrarApp() {
+  document.getElementById("entrada").classList.add("oculto");
+  document.getElementById("app").classList.remove("oculto");
+}
 
-  <script>
-    const tabs = document.querySelectorAll('nav button[role="tab"]');
-    const sections = document.querySelectorAll('main section');
-    function show(view) {
-      tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.view === view)));
-      sections.forEach((s) => s.setAttribute('data-visible', String(s.id === view)));
+/* Entrada */
+document.getElementById("form-correo").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const aviso = document.getElementById("aviso-entrada");
+  aviso.textContent = "";
+  aviso.className = "aviso";
+  const email = document.getElementById("correo").value.trim();
+  const boton = document.getElementById("btn-enviar");
+  boton.disabled = true;
+  try {
+    await api("/api/login", { method: "POST", body: JSON.stringify({ email }) });
+    document.getElementById("paso-codigo").classList.remove("oculto");
+    document.getElementById("form-correo").classList.add("oculto");
+    aviso.textContent = "Te mandamos un código. Caduca en 10 minutos.";
+    aviso.classList.add("ok");
+    document.getElementById("codigo").focus();
+  } catch (e) {
+    aviso.textContent = e.message;
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+document.getElementById("btn-entrar").addEventListener("click", async () => {
+  const aviso = document.getElementById("aviso-entrada");
+  aviso.textContent = "";
+  aviso.className = "aviso";
+  const email = document.getElementById("correo").value.trim();
+  const codigo = document.getElementById("codigo").value.trim();
+  if (!/^\d{6}$/.test(codigo)) { aviso.textContent = "El código son 6 números."; return; }
+  try {
+    await api("/api/login/codigo", { method: "POST", body: JSON.stringify({ email, codigo }) });
+    entrar();
+  } catch (e) {
+    aviso.textContent = e.message;
+  }
+});
+
+document.getElementById("btn-otro").addEventListener("click", () => {
+  document.getElementById("paso-codigo").classList.add("oculto");
+  document.getElementById("form-correo").classList.remove("oculto");
+  document.getElementById("aviso-entrada").textContent = "";
+});
+
+document.getElementById("btn-salir").addEventListener("click", async () => {
+  try { await api("/api/logout", { method: "POST" }); } catch (e) {}
+  mostrarEntrada();
+});
+
+document.getElementById("menu").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-vista]");
+  if (!b) return;
+  cambiarVista(b.dataset.vista);
+});
+
+function marcarMenu(vista) {
+  document.querySelectorAll("#menu button").forEach((b) => {
+    b.setAttribute("aria-selected", String(b.dataset.vista === vista));
+  });
+}
+
+function cambiarVista(vista) {
+  estado.vista = vista;
+  marcarMenu(vista);
+  cargar();
+}
+
+async function entrar() {
+  mostrarApp();
+  marcarMenu(estado.vista);
+  await cargar();
+}
+
+async function cargar() {
+  if (estado.cargando) return;
+  estado.cargando = true;
+  try {
+    if (estado.licencia !== null) return;
+    if (estado.metodo !== null) return;
+    const v = document.getElementById("vista");
+    if (estado.vista === "resumen") await verResumen(v);
+    else if (estado.vista === "licencias") await verLicencias(v);
+    else if (estado.vista === "metodos") await verMetodos(v);
+    else if (estado.vista === "descargas") await verDescargas(v);
+    else if (estado.vista === "registro") await verRegistro(v);
+    else if (estado.vista === "ajustes") await verAjustes(v);
+  } catch (e) {
+    if (e.message !== "sin sesión") {
+      const v = document.getElementById("vista");
+      if (v) v.innerHTML = `<p class="sub">No se pudo cargar: ${esc(e.message)}</p>`;
     }
-    tabs.forEach((tab) => tab.addEventListener('click', () => show(tab.dataset.view)));
-  </script>
+  } finally {
+    estado.cargando = false;
+  }
+}
+
+/* Resumen */
+async function verResumen(v) {
+  const d = await api("/api/resumen");
+  v.innerHTML = `
+    <h1>Resumen</h1>
+    <p class="sub">Actualizado ${esc(fmtFecha(d.generado))}. Se refresca solo cada pocos segundos.</p>
+    <div class="rejilla">
+      <div class="tarjeta"><div class="etiqueta">Licencias activas</div><div class="valor">${d.licencias_activas}</div><div class="detalle">de ${d.licencias_total} en total</div></div>
+      <div class="tarjeta"><div class="etiqueta">Métodos</div><div class="valor"><span class="punto verde"></span>${d.metodos_ok} <span class="punto rojo"></span>${d.metodos_fallo}</div><div class="detalle">verde y rojo</div></div>
+      <div class="tarjeta"><div class="etiqueta">Descargas de hoy</div><div class="valor">${d.descargas_hoy}</div><div class="detalle">${esc(fmtBytes(d.bytes_hoy))}</div></div>
+      <div class="tarjeta"><div class="etiqueta">Tráfico total</div><div class="valor">${esc(fmtBytes(d.trafico_total))}</div><div class="detalle">desde el inicio</div></div>
+      <div class="tarjeta"><div class="etiqueta">Cliente más usado</div><div class="valor">${esc(d.version_cliente || "—")}</div><div class="detalle">${(d.versiones || []).length ? d.versiones.map((x) => esc(x.version) + ": " + x.usos).join(" · ") : "sin datos"}</div></div>
+    </div>`;
+}
+
+/* Licencias */
+async function verLicencias(v) {
+  const d = await api("/api/licencias");
+  const filas = d.licencias.length ? d.licencias.map((l) => `
+    <div class="fila">
+      <div class="principal">
+        <div class="titulo">${esc(l.nombre)} <span class="insignia ${l.estado === "activa" ? "activa" : "revocada"}">${esc(l.estado)}</span></div>
+        <div class="meta">${esc(l.clave)} · equipo ${esc(l.huella || "sin atar")}</div>
+        <div class="meta">Último uso ${esc(fmtFecha(l.ultimo_uso))} · ${l.descargas} descargas${l.nota ? " · " + esc(l.nota) : ""}</div>
+      </div>
+      <div class="acciones">
+        <button class="boton suave" data-ver-licencia="${l.id}">Detalle</button>
+        <button class="boton suave" data-renombrar="${l.id}" data-nombre="${esc(l.nombre)}" data-nota="${esc(l.nota)}">Renombrar</button>
+        ${l.estado === "activa"
+          ? `<button class="boton peligro" data-estado="${l.id}" data-nuevo="revocada">Revocar</button>`
+          : `<button class="boton" data-estado="${l.id}" data-nuevo="activa">Reactivar</button>`}
+      </div>
+    </div>`).join("") : `<p class="sub">Todavía no hay licencias.</p>`;
+
+  v.innerHTML = `
+    <h1>Licencias</h1>
+    <p class="sub">Una licencia vale para un solo equipo y no caduca. Se revoca al instante.</p>
+    <div class="tarjeta" style="margin-bottom:14px">
+      <label for="nueva-nombre">Nueva licencia</label>
+      <div class="campo" style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="nueva-nombre" placeholder="Nombre del equipo" style="flex:1 1 160px">
+        <input id="nueva-nota" placeholder="Nota (opcional)" style="flex:1 1 140px">
+        <button class="boton" id="btn-crear-licencia">Crear</button>
+      </div>
+    </div>
+    <div class="lista">${filas}</div>`;
+
+  document.getElementById("btn-crear-licencia").addEventListener("click", crearLicencia);
+  v.querySelectorAll("[data-estado]").forEach((b) => b.addEventListener("click", () => cambiarEstado(b.dataset.estado, b.dataset.nuevo)));
+  v.querySelectorAll("[data-renombrar]").forEach((b) => b.addEventListener("click", () => renombrar(b.dataset.renombrar, b.dataset.nombre, b.dataset.nota)));
+  v.querySelectorAll("[data-ver-licencia]").forEach((b) => b.addEventListener("click", () => abrirLicencia(b.dataset.verLicencia)));
+}
+
+async function crearLicencia() {
+  const nombre = document.getElementById("nueva-nombre").value.trim();
+  const nota = document.getElementById("nueva-nota").value.trim();
+  if (!nombre) { alert("Escribe un nombre."); return; }
+  const r = await api("/api/licencias", { method: "POST", body: JSON.stringify({ nombre, nota }) });
+  abrirModal(`
+    <h2>Licencia creada</h2>
+    <p class="sub">Guarda esta clave ahora. No se puede volver a ver.</p>
+    <div class="clave">${esc(r.clave)}</div>
+    <p class="aviso">Se ata al primer equipo que la use. Se puede revocar cuando quieras.</p>
+    <div class="barra-superior" style="margin-top:14px">
+      <button class="boton suave" id="copiar-clave">Copiar</button>
+      <button class="boton" id="cerrar-clave">Hecho</button>
+    </div>`);
+  document.getElementById("copiar-clave").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(r.clave); document.getElementById("copiar-clave").textContent = "Copiada"; } catch (e) {}
+  });
+  document.getElementById("cerrar-clave").addEventListener("click", () => { cerrarModal(); cargar(); });
+}
+
+async function cambiarEstado(id, nuevo) {
+  const texto = nuevo === "revocada" ? "¿Revocar esta licencia ahora?" : "¿Reactivar esta licencia?";
+  if (!confirm(texto)) return;
+  await api("/api/licencias/" + id, { method: "PATCH", body: JSON.stringify({ estado: nuevo }) });
+  if (estado.licencia === String(id)) await cargarLicencia(id);
+  else await cargar();
+}
+
+async function renombrar(id, nombre, nota) {
+  const nuevoNombre = prompt("Nombre del equipo", nombre);
+  if (nuevoNombre === null) return;
+  const nuevaNota = prompt("Nota (opcional)", nota || "");
+  if (nuevaNota === null) return;
+  await api("/api/licencias/" + id, { method: "PATCH", body: JSON.stringify({ nombre: nuevoNombre, nota: nuevaNota }) });
+  await cargar();
+}
+
+async function abrirLicencia(id) {
+  estado.licencia = String(id);
+  await cargarLicencia(id);
+}
+
+async function cargarLicencia(id) {
+  const d = await api("/api/licencias/" + id);
+  const l = d.licencia;
+  const historial = d.historial || [];
+  const metodosUsados = d.metodos || [];
+  const direcciones = d.ips || [];
+  const trabajos = d.descargas || [];
+  const eventos = historial.length ? historial.map((e) => `<div class="fila" style="padding:8px 10px">
+      <div class="principal"><div class="titulo" style="font-size:13.5px">${esc(e.tipo)} · ${esc(e.detalle || "—")}</div>
+      <div class="meta">${esc(fmtFecha(e.creado_en))}${e.ip ? " · " + esc(e.ip) : ""}</div></div></div>`).join("") : `<p class="sub">Sin historial.</p>`;
+  const metodos = metodosUsados.length ? metodosUsados.map((m) => `<span class="insignia" style="margin:2px">${esc(m.nombre)}: ${m.usos}</span>`).join("") : `<p class="sub">Todavía no usó métodos.</p>`;
+  const ips = direcciones.length ? direcciones.map((ip) => `<span class="insignia" style="margin:2px">${esc(ip)}</span>`).join("") : `<span class="sub">sin registros de IP</span>`;
+  const descargas = trabajos.length ? trabajos.map((x) => `<div class="meta">${esc(x.archivo || x.enlace)} · ${esc(fmtBytes(x.tamano))} · ${esc(x.estado)} · ${esc(fmtFecha(x.creado_en))}</div>`).join("") : `<p class="sub">Sin descargas.</p>`;
+
+  abrirModal(`
+    <div class="barra-superior">
+      <h2 style="margin:0">${esc(l.nombre)} <span class="insignia ${l.estado === "activa" ? "activa" : "revocada"}">${esc(l.estado)}</span></h2>
+      <button class="boton suave" id="cerrar-detalle">Cerrar</button>
+    </div>
+    <p class="sub">${esc(l.clave)} · creada ${esc(fmtFecha(l.creada_en))}</p>
+    ${l.estado === "activa"
+      ? `<button class="boton peligro" id="revocar-ya">Revocar al instante</button>`
+      : `<button class="boton" id="reactivar-ya">Reactivar</button>`}
+    <h2>Equipo</h2>
+    <p class="meta">Huella: <span style="overflow-wrap:anywhere">${esc(l.huella || "sin atar")}</span></p>
+    <h2>Métodos usados</h2>
+    <div>${metodos}</div>
+    <h2>Direcciones de las consultas</h2>
+    <div>${ips}</div>
+    <h2>Descargas</h2>
+    ${descargas}
+    <h2>Historial</h2>
+    <div class="lista">${eventos}</div>`);
+
+  document.getElementById("cerrar-detalle").addEventListener("click", () => { estado.licencia = null; cerrarModal(); cargar(); });
+  const boton = document.getElementById("revocar-ya");
+  if (boton) boton.addEventListener("click", () => cambiarEstado(id, "revocada"));
+  const reactivar = document.getElementById("reactivar-ya");
+  if (reactivar) reactivar.addEventListener("click", () => cambiarEstado(id, "activa"));
+}
+
+/* Métodos */
+async function tiposMetodos() {
+  if (!estado.tipos) {
+    const d = await api("/api/metodos/tipos");
+    estado.tipos = d.tipos || [];
+  }
+  return estado.tipos;
+}
+
+async function verMetodos(v) {
+  const [d, tipos] = await Promise.all([api("/api/metodos"), tiposMetodos()]);
+  const grupos = d.metodos || [];
+
+  const altas = tipos.map((t) => `<div class="tarjeta">
+      <div class="etiqueta">${esc(t.nombre)}</div>
+      <div class="detalle">${esc(t.descripcion || "")}</div>
+      <div class="meta" style="font-size:12px;margin-top:4px">parte máxima ${esc(fmtBytes(t.limite_parte))}</div>
+      <button class="boton" data-nueva="${esc(t.nombre)}" style="margin-top:8px">Añadir cuenta</button>
+    </div>`).join("");
+
+  const lista = grupos.map((g) => {
+    const cuentas = (g.cuentas || []).map((c) => `
+      <div class="fila" style="background:#0a1424">
+        <div class="principal">
+          <div class="titulo"><span class="punto ${c.estado === "verde" ? "verde" : "rojo"}"></span>${esc(c.cuenta || "cuenta")}
+            ${c.habilitado ? "" : `<span class="insignia">apagada</span>`}
+            ${c.falta && c.falta.length ? `<span class="insignia revocada">incompleta</span>` : ""}</div>
+          <div class="meta">Latencia ${esc(fmtMs(c.latencia_ms))} · velocidad ${esc(fmtVel(c.velocidad_bps))} · parte ${esc(fmtBytes(c.limite_parte))}</div>
+          <div class="meta">Peso ${c.peso} · ${c.fallos} fallos · última prueba ${esc(fmtFecha(c.ultima_prueba))}</div>
+        </div>
+        <div class="acciones">
+          <button class="boton suave" data-uso="${c.id}">Uso</button>
+          <button class="boton suave" data-editar="${c.id}" data-metodo="${esc(g.nombre)}">Editar</button>
+          <button class="boton suave" data-probar="${c.id}">Probar ahora</button>
+          <button class="boton" data-toggle="${c.id}" data-on="${c.habilitado ? "0" : "1"}">${c.habilitado ? "Desactivar" : "Activar"}</button>
+          <button class="boton peligro" data-borrar="${c.id}">Quitar</button>
+        </div>
+      </div>`).join("");
+    return `<h2>${esc(g.nombre)}${g.demo ? ` <span class="insignia">datos de prueba</span>` : ""}</h2>
+      <p class="sub">${esc(g.descripcion || "")}</p>
+      <div class="lista">${cuentas || `<p class="sub">Sin cuentas.</p>`}</div>`;
+  }).join("");
+
+  v.innerHTML = `
+    <h1>Métodos</h1>
+    <p class="sub">Cada cuenta se prueba de verdad al guardarla: sube una muestra, la baja y la borra.</p>
+    <div class="rejilla" style="margin-bottom:18px">${altas || `<p class="sub">No hay métodos registrados.</p>`}</div>
+    ${lista || `<p class="sub">Todavía no hay cuentas configuradas.</p>`}`;
+
+  const cuentasPorId = {};
+  grupos.forEach((g) => (g.cuentas || []).forEach((c) => { cuentasPorId[c.id] = Object.assign({ metodo: g.nombre }, c); }));
+
+  v.querySelectorAll("[data-nueva]").forEach((b) => b.addEventListener("click", () => formularioCuenta(b.dataset.nueva, null)));
+  v.querySelectorAll("[data-editar]").forEach((b) => b.addEventListener("click", () => formularioCuenta(b.dataset.metodo, cuentasPorId[b.dataset.editar])));
+  v.querySelectorAll("[data-uso]").forEach((b) => b.addEventListener("click", () => abrirUso(b.dataset.uso)));
+  v.querySelectorAll("[data-probar]").forEach((b) => b.addEventListener("click", async () => {
+    b.disabled = true;
+    b.textContent = "Probando…";
+    try {
+      const r = await api("/api/metodos/" + b.dataset.probar + "/probar", { method: "POST" });
+      if (r.error_prueba) alert("La prueba falló: " + r.error_prueba);
+    } finally {
+      b.disabled = false;
+    }
+    await cargar();
+  }));
+  v.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", async () => {
+    await api("/api/metodos/" + b.dataset.toggle, { method: "PATCH", body: JSON.stringify({ habilitado: b.dataset.on === "1" }) });
+    await cargar();
+  }));
+  v.querySelectorAll("[data-borrar]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("¿Quitar esta cuenta?")) return;
+    await api("/api/metodos/" + b.dataset.borrar, { method: "DELETE" });
+    await cargar();
+  }));
+}
+
+async function formularioCuenta(metodo, cuenta) {
+  const tipos = await tiposMetodos();
+  const tipo = tipos.find((t) => t.nombre === metodo);
+  if (!tipo) { alert("Ese método no está registrado."); return; }
+  const valores = (cuenta && cuenta.config) || {};
+  const campos = (tipo.campos || []).map((f) => `
+    <div class="campo">
+      <label for="cf-${esc(f.clave)}">${esc(f.etiqueta)}${f.obligatorio ? " *" : ""}</label>
+      <input id="cf-${esc(f.clave)}" type="${f.secreto ? "password" : "text"}" value="${esc(valores[f.clave] || "")}">
+      ${f.ayuda ? `<div class="meta" style="font-size:12px">${esc(f.ayuda)}</div>` : ""}
+    </div>`).join("");
+
+  abrirModal(`
+    <h2>${cuenta ? "Editar cuenta" : "Nueva cuenta"} · ${esc(metodo)}</h2>
+    <p class="sub">${esc(tipo.descripcion || "")}</p>
+    <div class="campo"><label for="cf-cuenta">Nombre de la cuenta</label><input id="cf-cuenta" value="${esc(cuenta ? cuenta.cuenta : "")}" placeholder="cuenta 1"></div>
+    ${campos}
+    <div class="campo"><label for="cf-peso">Peso (1 a 10)</label><input id="cf-peso" inputmode="numeric" value="${cuenta ? cuenta.peso : 1}"></div>
+    <div class="campo"><label for="cf-limite">Límite de parte (bytes)</label><input id="cf-limite" inputmode="numeric" value="${cuenta ? cuenta.limite_parte : tipo.limite_parte}"></div>
+    <div class="aviso" id="cf-aviso"></div>
+    <div class="barra-superior" style="margin-top:12px">
+      <button class="boton suave" id="cf-cancelar">Cancelar</button>
+      <button class="boton" id="cf-guardar">Guardar y probar</button>
+    </div>`);
+
+  document.getElementById("cf-cancelar").addEventListener("click", () => { cerrarModal(); cargar(); });
+  document.getElementById("cf-guardar").addEventListener("click", async () => {
+    const aviso = document.getElementById("cf-aviso");
+    aviso.textContent = "";
+    aviso.className = "aviso";
+    const config = {};
+    (tipo.campos || []).forEach((f) => {
+      const el = document.getElementById("cf-" + f.clave);
+      if (el) config[f.clave] = el.value.trim();
+    });
+    const cuerpo = {
+      metodo,
+      cuenta: document.getElementById("cf-cuenta").value.trim(),
+      config,
+      peso: Number(document.getElementById("cf-peso").value) || 1,
+      limite_parte: Number(document.getElementById("cf-limite").value) || 0,
+    };
+    try {
+      const r = cuenta
+        ? await api("/api/metodos/" + cuenta.id, { method: "PATCH", body: JSON.stringify(cuerpo) })
+        : await api("/api/metodos", { method: "POST", body: JSON.stringify(cuerpo) });
+      if (r.error_prueba) {
+        aviso.textContent = "Guardada, pero la prueba falló: " + r.error_prueba;
+        return;
+      }
+      cerrarModal();
+      await cargar();
+    } catch (e) {
+      aviso.textContent = e.message;
+    }
+  });
+}
+
+async function abrirUso(id) {
+  const d = await api("/api/metodos/" + id);
+  const c = d.cuenta;
+  const max = Math.max(1, ...(d.uso || []).map((u) => u.uso));
+  const barras = (d.uso || []).map((u) => `
+    <div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%">
+      <div class="barra" style="height:${Math.max(3, Math.round((u.uso / max) * 84))}px" title="${esc(u.dia)}: ${u.uso}"></div>
+      <div class="dia">${esc(u.dia.slice(8))}</div>
+    </div>`).join("");
+  abrirModal(`
+    <div class="barra-superior">
+      <h2 style="margin:0"><span class="punto ${c.estado === "verde" ? "verde" : "rojo"}"></span>${esc(c.metodo)} · ${esc(c.cuenta)}</h2>
+      <button class="boton suave" id="cerrar-uso">Cerrar</button>
+    </div>
+    <p class="sub">Latencia ${esc(fmtMs(c.latencia_ms))} · velocidad ${esc(fmtVel(c.velocidad_bps))} · parte ${esc(fmtBytes(c.limite_parte))} · ${c.fallos} fallos</p>
+    <h2>Partes publicadas (7 días)</h2>
+    <div class="grafica">${barras}</div>`);
+  document.getElementById("cerrar-uso").addEventListener("click", () => { cerrarModal(); cargar(); });
+}
+
+/* Descargas */
+async function verDescargas(v) {
+  const d = await api("/api/descargas");
+  const lista = d.descargas || [];
+  const filas = lista.length ? lista.map((x) => {
+    const pct = x.tamano > 0 ? Math.min(100, (x.bytes_listos || 0) * 100 / x.tamano) : 0;
+    const abierto = ["preparando", "listo", "bajando"].includes(x.estado);
+    return `<div class="fila">
+      <div class="principal">
+        <div class="titulo">${esc(x.archivo || x.enlace)} <span class="insignia ${x.estado === "completado" ? "activa" : (x.estado === "fallido" || x.estado === "caducado" ? "revocada" : "")}">${esc(x.estado)}</span></div>
+        <div class="meta">${esc(x.licencia)} · ${esc(fmtBytes(x.tamano))} · ${x.partes_listas}/${x.partes_total} partes · revisión ${x.revision}</div>
+        <div style="margin-top:6px">${Bar(pct)} ${pct.toFixed(0)}%</div>
+        ${x.mensaje ? `<div class="meta">${esc(x.mensaje)}</div>` : ""}
+      </div>
+      <div class="acciones">
+        <button class="boton suave" data-ver-descarga="${x.id}">Detalle</button>
+        ${abierto ? `<button class="boton peligro" data-cancelar="${x.id}">Cancelar</button>` : ""}
+      </div>
+    </div>`;
+  }).join("") : `<p class="sub">Sin descargas.</p>`;
+
+  v.innerHTML = `<h1>Descargas</h1><p class="sub">Trabajos reales: partes por método, avance y errores.</p><div class="lista">${filas}</div>`;
+
+  v.querySelectorAll("[data-ver-descarga]").forEach((b) => b.addEventListener("click", () => abrirDescarga(b.dataset.verDescarga)));
+  v.querySelectorAll("[data-cancelar]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("¿Cancelar esta descarga y borrar sus partes?")) return;
+    await api("/api/descargas/" + b.dataset.cancelar + "/cancelar", { method: "POST" });
+    await cargar();
+  }));
+}
+
+async function abrirDescarga(id) {
+  const d = await api("/api/descargas/" + id);
+  const x = d.descarga;
+  const total = x.partes_total || (d.partes || []).length;
+  const listas = x.partes_listas || 0;
+  const pct = x.tamano > 0 ? Math.min(100, (x.bytes_listos || 0) * 100 / x.tamano) : 0;
+  const filas = (d.partes || []).map((p) => `<tr>
+      <td>${p.numero + 1}</td>
+      <td>${esc(p.metodo || "—")}</td>
+      <td>${esc(fmtBytes(p.tamano))}</td>
+      <td>${esc(p.estado)}${p.intentos ? " · reintentos " + p.intentos : ""}</td>
+    </tr>`).join("");
+  abrirModal(`
+    <div class="barra-superior">
+      <h2 style="margin:0">${esc(x.archivo)}</h2>
+      <button class="boton suave" id="cerrar-descarga">Cerrar</button>
+    </div>
+    <p class="sub">${esc(x.estado)} · ${esc(fmtBytes(x.tamano))} · ${listas}/${total} partes · ${esc(x.licencia)}</p>
+    <div style="margin:8px 0">${Bar(pct)} ${pct.toFixed(0)}%</div>
+    ${x.mensaje ? `<p class="aviso">${esc(x.mensaje)}</p>` : ""}
+    <div class="tabla-envoltura"><table>
+      <thead><tr><th>Parte</th><th>Método</th><th>Tamaño</th><th>Estado</th></tr></thead>
+      <tbody>${filas || `<tr><td colspan="4">Sin partes.</td></tr>`}</tbody>
+    </table></div>`);
+  document.getElementById("cerrar-descarga").addEventListener("click", () => { cerrarModal(); cargar(); });
+}
+
+/* Ajustes */
+async function verAjustes(v) {
+  const a = await api("/api/ajustes");
+  v.innerHTML = `
+    <h1>Ajustes</h1>
+    <p class="sub">Se guardan en el servidor.${a.smtp_configurado ? "" : " El correo saliente no está configurado: los códigos salen por el registro del servidor."}</p>
+    <div class="tarjeta" style="max-width:520px">
+      <div class="campo"><label for="aj-correo">Correo permitido</label><input id="aj-correo" value="${esc(a.correo_permitido)}"></div>
+      <div class="campo"><label for="aj-parte">Tamaño de parte (bytes)</label><input id="aj-parte" inputmode="numeric" value="${a.tamano_parte}"></div>
+      <div class="campo"><label for="aj-top">Métodos en el top</label><input id="aj-top" inputmode="numeric" value="${a.top_metodos}"></div>
+      <div class="campo"><label for="aj-espera">Tiempo de espera (ms)</label><input id="aj-espera" inputmode="numeric" value="${a.tiempo_espera_ms}"></div>
+      <div class="campo"><label for="aj-version">Versión mínima del cliente</label><input id="aj-version" value="${esc(a.version_minima)}"></div>
+      <button class="boton" id="btn-guardar-ajustes">Guardar</button>
+      <div class="aviso" id="aviso-ajustes"></div>
+    </div>`;
+  document.getElementById("btn-guardar-ajustes").addEventListener("click", async () => {
+    const aviso = document.getElementById("aviso-ajustes");
+    aviso.textContent = "";
+    aviso.className = "aviso";
+    try {
+      await api("/api/ajustes", { method: "PUT", body: JSON.stringify({
+        correo_permitido: document.getElementById("aj-correo").value.trim(),
+        tamano_parte: Number(document.getElementById("aj-parte").value),
+        top_metodos: Number(document.getElementById("aj-top").value),
+        tiempo_espera_ms: Number(document.getElementById("aj-espera").value),
+        version_minima: document.getElementById("aj-version").value.trim(),
+      }) });
+      aviso.textContent = "Guardado.";
+      aviso.classList.add("ok");
+    } catch (e) {
+      aviso.textContent = e.message;
+    }
+  });
+}
+
+/* Registro */
+async function verRegistro(v) {
+  const d = await api("/api/registro");
+  const filas = (d.eventos || []).map((e) => `<tr>
+      <td>${esc(fmtFecha(e.creado_en))}</td>
+      <td>${esc(e.tipo)}</td>
+      <td>${esc(e.detalle || "—")}</td>
+      <td>${esc(e.sujeto || "—")}</td>
+      <td>${esc(e.ip || "—")}</td>
+    </tr>`).join("");
+  v.innerHTML = `
+    <h1>Registro</h1>
+    <p class="sub">Los últimos 200 eventos del servidor.</p>
+    <div class="tabla-envoltura"><table>
+      <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Sujeto</th><th>IP</th></tr></thead>
+      <tbody>${filas || `<tr><td colspan="5">Sin eventos.</td></tr>`}</tbody>
+    </table></div>`;
+}
+
+/* Modal */
+function abrirModal(html) {
+  const m = document.getElementById("modal");
+  m.innerHTML = `<div class="modal-caja">${html}</div>`;
+  m.classList.remove("oculto");
+}
+function cerrarModal() {
+  const m = document.getElementById("modal");
+  m.classList.add("oculto");
+  m.innerHTML = "";
+  estado.licencia = null;
+  estado.metodo = null;
+}
+document.getElementById("modal").addEventListener("click", (ev) => {
+  if (ev.target.id === "modal") cerrarModal();
+});
+
+/* Arranque */
+(async function inicio() {
+  try {
+    const s = await api("/api/sesion");
+    if (s.autenticado) entrar();
+  } catch (e) {}
+  setInterval(() => {
+    if (!document.getElementById("app").classList.contains("oculto") && estado.licencia === null && estado.metodo === null) {
+      cargar();
+    }
+  }, 6000);
+})();
+</script>
 </body>
 </html>
