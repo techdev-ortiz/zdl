@@ -68,7 +68,10 @@ func run(args []string, out, errw io.Writer) int {
 	}
 
 	width := client.TerminalWidth(out)
-	colored := client.IsTerminal(out) && os.Getenv("NO_COLOR") == ""
+	// ANSIEnabled activa el terminal virtual en Windows y devuelve false si
+	// la salida no es una consola o si la activación falla.
+	ansi := client.ANSIEnabled(out)
+	colored := ansi
 
 	switch positional[0] {
 	case "key":
@@ -77,12 +80,12 @@ func run(args []string, out, errw io.Writer) int {
 		return cmdServer(cfg, positional[1:], out, errw)
 	case "test":
 		if !opts.Silence {
-			client.PlayIntro(out, width, colored, client.IsTerminal(out))
+			client.PlayIntro(out, width, colored, ansi)
 		}
 		return cmdTest(cfg, opts, out, errw)
 	case "update":
 		if !opts.Silence {
-			client.PlayIntro(out, width, colored, client.IsTerminal(out))
+			client.PlayIntro(out, width, colored, ansi)
 		}
 		fmt.Fprintln(out, "zdl ya está en la versión "+version.Version+".")
 		fmt.Fprintln(out, "La actualización automática llega en una tarea posterior.")
@@ -192,7 +195,7 @@ func cmdDownload(cfg *client.Config, opts options, link string, width int, color
 		return codeUnauthorized
 	}
 	if !opts.Silence {
-		client.PlayIntro(out, width, colored, client.IsTerminal(out))
+		client.PlayIntro(out, width, colored, client.ANSIEnabled(out))
 	}
 
 	conn, code := openConn(cfg, out, errw)
