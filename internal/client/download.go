@@ -244,6 +244,9 @@ func Download(ctx context.Context, conn *Conn, link string, opts DownloadOptions
 	partsDone.Store(int64(len(doneSet)))
 	bytesNow.Store(bytesDone)
 
+	// ansi activa el terminal virtual en Windows. Si no hay consola o la
+	// activación falla, no se escribe ni un código de escape.
+	ansi := ANSIEnabled(out)
 	stop := make(chan struct{})
 	progressDone := make(chan struct{})
 	go func() {
@@ -251,7 +254,7 @@ func Download(ctx context.Context, conn *Conn, link string, opts DownloadOptions
 		ticker := time.NewTicker(250 * time.Millisecond)
 		defer ticker.Stop()
 		width := TerminalWidth(out)
-		colored := IsTerminal(out) && os.Getenv("NO_COLOR") == ""
+		colored := ansi
 		lastBytes := bytesDone
 		lastAt := time.Now()
 		for {
@@ -279,7 +282,7 @@ func Download(ctx context.Context, conn *Conn, link string, opts DownloadOptions
 					Methods: len(methods),
 					ETA:     etaOf(done, totalBytes, avg),
 				}
-				if IsTerminal(out) {
+				if ansi {
 					fmt.Fprint(out, "\r"+clip(p.Line(width, colored), width))
 				}
 			}
@@ -290,7 +293,7 @@ func Download(ctx context.Context, conn *Conn, link string, opts DownloadOptions
 	close(stop)
 	<-progressDone
 	elapsed := time.Since(start)
-	if IsTerminal(out) {
+	if ansi {
 		fmt.Fprint(out, "\r\x1b[K")
 	}
 	if err != nil {
@@ -442,12 +445,13 @@ func (b *sessionBook) refresh(ctx context.Context, conn *Conn, uid, method, stal
 // looksLikeErrorPage dice si la respuesta parece un aviso de la página y no
 // el archivo. Una página de error no se debe guardar como parte.
 func looksLikeErrorPage(resp *http.Response, body []byte, size int64) bool {
-	ct := strings.ToLower(resp.Header.Get("Content-Type"))
-	if strings.Contains(ct, "json") || strings.Contains(ct, "html") || strings.Contains(ct, "text/plain") {
-		return true
-	}
-	if int64(len(body)) == size {
+	// El tamaño manda: hay páginas que sirven el archivo como text/plain.
+	if size > 0 && int64(len(body)) == size {
 		return false
+	}
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "json") || strings.Contains(ct, "html") || strings.Contains(ct, "xml") {
+		return true
 	}
 	trim := bytes.TrimSpace(body)
 	if len(trim) == 0 {
