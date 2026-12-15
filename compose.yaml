@@ -4,7 +4,7 @@
 #   docker compose logs -f
 #
 # El panel queda en 127.0.0.1:4100 (solo local: el proxy entra por ahí).
-# El control DNS queda en UDP 5353 (el 53 lo usa el DNS del servidor).
+# El control DNS queda en UDP 5360 (el 53 lo usa el DNS del servidor).
 
 services:
   zdl-server:
@@ -21,11 +21,11 @@ services:
       ZDL_DB_PATH: /datos/zdl.db
       ZDL_KEY_PATH: /datos/zdl-key.txt
       ZDL_HTTP_ADDR: 0.0.0.0:4100
-      ZDL_DNS_ADDR: 0.0.0.0:5353
+      ZDL_DNS_ADDR: 0.0.0.0:5360
       ZDL_WEB_DIR: /app/web
     ports:
       - "127.0.0.1:4100:4100/tcp"
-      - "5353:5353/udp"
+      - "5360:5360/udp"
     volumes:
       - ./datos:/datos
     healthcheck:
