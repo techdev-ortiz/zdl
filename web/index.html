@@ -441,6 +441,7 @@ async function verResumen(v) {
       <div class="tarjeta"><div class="etiqueta">Métodos</div><div class="valor"><span class="punto verde"></span>${d.metodos_ok} <span class="punto rojo"></span>${d.metodos_fallo}</div><div class="detalle">verde y rojo</div></div>
       <div class="tarjeta"><div class="etiqueta">Descargas de hoy</div><div class="valor">${d.descargas_hoy}</div><div class="detalle">${esc(fmtBytes(d.bytes_hoy))}</div></div>
       <div class="tarjeta"><div class="etiqueta">Tráfico total</div><div class="valor">${esc(fmtBytes(d.trafico_total))}</div><div class="detalle">desde el inicio</div></div>
+      <div class="tarjeta"><div class="etiqueta">Versión del servidor</div><div class="valor">${esc(d.version_servidor || "—")}</div><div class="detalle">la que corre en este VPS</div></div>
       <div class="tarjeta"><div class="etiqueta">Cliente más usado</div><div class="valor">${esc(d.version_cliente || "—")}</div><div class="detalle">${(d.versiones || []).length ? d.versiones.map((x) => esc(x.version) + ": " + x.usos).join(" · ") : "sin datos"}</div></div>
     </div>`;
 }

@@ -206,8 +206,9 @@ Comprobación:
 gh release view v0.2.0
 ```
 
-Debe listar `zdl-linux-amd64`, `zdl-linux-arm64`, `zdl-windows-amd64.exe` y
-`SHA256SUMS`.
+Debe listar `zdl-linux-amd64`, `zdl-linux-arm64`, `zdl-linux-armv7`,
+`zdl-windows-amd64.exe`, `zdl-termux-arm64`, `SHA256SUMS`, `VERSION` y un
+`.sha256` por binario.
 
 Si el flujo falla por falta de clave, el secreto del paso 6 no está puesto.
 
@@ -397,5 +398,6 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4100/
 | `zdl test` dice «clave pública no es la esperada» | la clave del binario es otra: vuelve a publicar con el secreto |
 | «licencia no autorizada» | la clave está mal, revocada o atada a otro equipo |
 | «ningún método responde» | no hay cuentas en verde en Métodos, o todas dejaron de abrir sesión |
+| En el equipo del cliente algo falla | `zdl doctor`: dice versión, ruta de `config.json`, licencia, huella, si el DNS de control responde y si la clave del servidor coincide |
 | El Registro dice `metodo_caido` | la cuenta del método no entra: revisa usuario y clave en Métodos |
 | La base no se abre | el dueño de `datos` no es 10001 |

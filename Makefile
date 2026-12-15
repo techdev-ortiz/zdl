@@ -4,10 +4,13 @@
 # con ZDL_SERVER_PUBKEY. Sin ella, `make build` se detiene y avisa.
 #
 #   make build ZDL_SERVER_PUBKEY=8f4d2a0e...
-#   make release ZDL_SERVER_PUBKEY=8f4d2a0e... VERSION=v0.2.0
+#   make dist  ZDL_SERVER_PUBKEY=8f4d2a0e...
+#   make release ZDL_SERVER_PUBKEY=8f4d2a0e... VERSION=0.2.3
 
 MODULE  := github.com/techdev-ortiz/zdl
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.1.0)
+
+# La versión publicada. El flujo de GitHub la cambia con VERSION=<etiqueta>.
+VERSION ?= 0.2.3
 LDFLAGS := -s -w -X $(MODULE)/internal/version.Version=$(VERSION)
 
 ifneq ($(strip $(ZDL_SERVER_PUBKEY)),)
@@ -19,10 +22,12 @@ CLIENT    := ./cmd/zdl
 SERVER    := ./cmd/zdl-server
 FILESERVER:= ./cmd/zdl-fileserver
 
-# Termux y Android usan linux-arm64.
-TARGETS := linux-amd64 linux-arm64 windows-amd64
+# Los cinco binarios de publicación. Termux usa su propio nombre para que el
+# instalador lo elija sin dudar.
+TARGETS  := linux-amd64 linux-arm64 linux-armv7 windows-amd64 termux-arm64
+BINARIOS := zdl-linux-amd64 zdl-linux-arm64 zdl-linux-armv7 zdl-windows-amd64.exe zdl-termux-arm64
 
-.PHONY: all build server fileserver test vet fmt clean check-key release $(TARGETS)
+.PHONY: all build server fileserver test vet fmt clean check-key dist release $(TARGETS)
 
 all: build
 
@@ -46,10 +51,16 @@ server:
 fileserver:
 	go build -trimpath -buildvcs=false -o zdl-fileserver $(FILESERVER)
 
-# Los cuatro binarios de publicación, sin dependencias externas.
-release: check-key $(TARGETS)
-	@cd $(DIST) && sha256sum zdl-linux-amd64 zdl-linux-arm64 zdl-windows-amd64.exe > SHA256SUMS
+# Los cinco binarios, sin CGO, con la clave fija dentro y su SHA-256 al lado.
+dist: check-key $(TARGETS)
+	@cd $(DIST) && printf '%s\n' "$(VERSION)" > VERSION
+	@cd $(DIST) && sha256sum $(BINARIOS) > SHA256SUMS
+	@cd $(DIST) && for f in $(BINARIOS); do sha256sum "$$f" | awk '{ print $$1 }' > "$$f.sha256"; done
+	@echo "--- $(DIST) ($(VERSION))"; ls -l $(DIST)
 	@echo "--- $(DIST)/SHA256SUMS"; cat $(DIST)/SHA256SUMS
+
+# Alias con el nombre viejo.
+release: dist
 
 linux-amd64:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false \
@@ -59,9 +70,18 @@ linux-arm64:
 	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false \
 		-ldflags "$(LDFLAGS)" -o $(DIST)/zdl-linux-arm64 $(CLIENT)
 
+linux-armv7:
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -buildvcs=false \
+		-ldflags "$(LDFLAGS)" -o $(DIST)/zdl-linux-armv7 $(CLIENT)
+
 windows-amd64:
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false \
 		-ldflags "$(LDFLAGS)" -o $(DIST)/zdl-windows-amd64.exe $(CLIENT)
+
+# Termux es Linux sobre ARM64, sin CGO.
+termux-arm64:
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -buildvcs=false \
+		-ldflags "$(LDFLAGS)" -o $(DIST)/zdl-termux-arm64 $(CLIENT)
 
 test:
 	go test ./...

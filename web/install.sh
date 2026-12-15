@@ -3,8 +3,8 @@
 #
 #   curl -fsSL https://zdl.techdev.cu/install.sh | sh
 #
-# Baja el binario de la última versión, comprueba su SHA-256, lo deja en el
-# PATH y prueba que corre. No pide contraseña para entrar.
+# Baja el binario de la última versión publicada, comprueba su SHA-256, lo deja
+# en el PATH y prueba que corre. No pide contraseña para entrar.
 #
 # Variables opcionales:
 #   ZDL_BASE_URL     sitio de donde bajan los archivos
@@ -29,7 +29,7 @@ else
 	morir "hace falta curl o wget para bajar zdl"
 fi
 
-# 2. Sistema y arquitectura.
+# 2. Sistema, arquitectura y entorno.
 so="$(uname -s 2>/dev/null || echo desconocido)"
 arq="$(uname -m 2>/dev/null || echo desconocido)"
 
@@ -38,13 +38,7 @@ Linux) ;;
 *) morir "este instalador es para Linux y Termux; en Windows usa install.ps1" ;;
 esac
 
-case "$arq" in
-aarch64 | arm64) binario="zdl-linux-arm64" ;;
-x86_64 | amd64) binario="zdl-linux-amd64" ;;
-*) morir "arquitectura no soportada: $arq (hay linux-amd64 y linux-arm64)" ;;
-esac
-
-# 3. Termux tiene su propio prefijo y su propio bin.
+# Termux tiene su propio prefijo y su propio bin.
 if [ -n "${PREFIX:-}" ] && [ -d "${PREFIX}/bin" ] && [ -d "${PREFIX}/etc" ]; then
 	entorno="Termux"
 	destino="${ZDL_INSTALL_DIR:-${PREFIX}/bin}"
@@ -61,6 +55,19 @@ else
 	fi
 fi
 
+case "$arq" in
+aarch64 | arm64)
+	if [ "$entorno" = "Termux" ]; then
+		binario="zdl-termux-arm64"
+	else
+		binario="zdl-linux-arm64"
+	fi
+	;;
+armv7l | armv7 | armhf) binario="zdl-linux-armv7" ;;
+x86_64 | amd64) binario="zdl-linux-amd64" ;;
+*) morir "arquitectura no soportada: $arq (hay amd64, arm64, armv7 y termux-arm64)" ;;
+esac
+
 aviso "zdl: $entorno $arq"
 aviso "destino: $destino"
 
@@ -68,15 +75,26 @@ temporal="$(mktemp -d 2>/dev/null || echo /tmp/zdl-install.$$)"
 mkdir -p "$temporal"
 trap 'rm -rf "$temporal"' EXIT INT TERM
 
-# 4. Bajar el binario y las sumas.
+# 3. Versión publicada. Si no hay archivo VERSION, se sigue sin mostrarla.
+if descargar "$BASE_URL/VERSION" "$temporal/VERSION" 2>/dev/null; then
+	publicada="$(head -n 1 "$temporal/VERSION" 2>/dev/null | tr -d ' \r\n')"
+	[ -n "$publicada" ] && aviso "versión publicada: $publicada"
+fi
+
+# 4. Bajar el binario y su SHA-256.
 aviso "bajando $binario…"
 descargar "$BASE_URL/$binario" "$temporal/$binario" || morir "no se pudo bajar $BASE_URL/$binario"
-descargar "$BASE_URL/SHA256SUMS" "$temporal/SHA256SUMS" || morir "no se pudo bajar $BASE_URL/SHA256SUMS"
 
-# 5. Comprobar el SHA-256.
-esperado="$(awk -v f="$binario" '$2 == f || $2 == "*" f { print $1 }' "$temporal/SHA256SUMS" | head -n 1)"
-[ -n "$esperado" ] || morir "el archivo SHA256SUMS no trae $binario"
+esperado=""
+if descargar "$BASE_URL/SHA256SUMS" "$temporal/SHA256SUMS" 2>/dev/null; then
+	esperado="$(awk -v f="$binario" '$2 == f || $2 == "*" f { print $1 }' "$temporal/SHA256SUMS" | head -n 1)"
+fi
+if [ -z "$esperado" ] && descargar "$BASE_URL/$binario.sha256" "$temporal/$binario.sha256" 2>/dev/null; then
+	esperado="$(awk '{ print $1 }' "$temporal/$binario.sha256" | head -n 1)"
+fi
+[ -n "$esperado" ] || morir "no hay SHA-256 publicado para $binario"
 
+# 5. Comprobar el SHA-256 antes de instalar nada.
 if command -v sha256sum >/dev/null 2>&1; then
 	real="$(sha256sum "$temporal/$binario" | awk '{ print $1 }')"
 elif command -v shasum >/dev/null 2>&1; then
@@ -111,6 +129,7 @@ if "$destino/$NOMBRE" --version >/dev/null 2>&1; then
 	info="$("$destino/$NOMBRE" --version 2>&1 | head -n 1)"
 	verde "instalado: $info"
 	aviso "prueba la conexión con: zdl test"
+	aviso "si algo falla: zdl doctor"
 else
 	morir "el binario se copió pero no corre; ejecútalo a mano: $destino/$NOMBRE --version"
 fi

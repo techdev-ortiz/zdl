@@ -8,7 +8,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-ARG VERSION=0.1.0
+ARG VERSION=0.2.3
 RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false \
     -ldflags "-s -w -X github.com/techdev-ortiz/zdl/internal/version.Version=${VERSION}" \
     -o /out/zdl-server ./cmd/zdl-server

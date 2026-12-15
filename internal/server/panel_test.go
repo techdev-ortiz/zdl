@@ -356,7 +356,7 @@ func TestResumenDownloadsEvents(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("resumen: %d", status)
 	}
-	for _, key := range []string{"licencias_activas", "metodos_ok", "descargas_hoy", "trafico_total", "version_cliente"} {
+	for _, key := range []string{"licencias_activas", "metodos_ok", "descargas_hoy", "trafico_total", "version_servidor", "version_cliente"} {
 		if !bytes.Contains(body, []byte(`"`+key+`"`)) {
 			t.Fatalf("falta %s en el resumen: %s", key, body)
 		}

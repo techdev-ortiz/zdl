@@ -83,6 +83,8 @@ func run(args []string, out, errw io.Writer) int {
 			client.PlayIntro(out, width, colored, ansi)
 		}
 		return cmdTest(cfg, opts, out, errw)
+	case "doctor":
+		return cmdDoctor(cfg, out, errw)
 	case "update":
 		if !opts.Silence {
 			client.PlayIntro(out, width, colored, ansi)
@@ -186,6 +188,50 @@ func cmdTest(cfg *client.Config, opts options, out, errw io.Writer) int {
 		fmt.Fprintln(out, "El canal y la licencia funcionan; la descarga real llega en la siguiente tarea.")
 	}
 	return codeOK
+}
+
+// cmdDoctor muestra en una tabla el estado del equipo y del canal de control.
+// No abre sesión: solo pide la clave pública del servidor.
+func cmdDoctor(cfg *client.Config, out, errw io.Writer) int {
+	tr := transport.NewDNS(cfg.Server, cfg.ResolverAddress())
+	defer tr.Close()
+
+	report := client.Doctor(context.Background(), cfg, tr, 5*time.Second)
+
+	fmt.Fprintf(out, "Diagnóstico de zdl %s\n\n", version.Version)
+	ancho := 0
+	for _, row := range report.Rows {
+		if len(row.Pregunta) > ancho {
+			ancho = len(row.Pregunta)
+		}
+	}
+	for _, row := range report.Rows {
+		estado := "ok"
+		if !row.OK {
+			estado = "revisar"
+		}
+		fmt.Fprintf(out, "  %-*s  %-7s  %s\n", ancho, row.Pregunta, estado, row.Valor)
+	}
+	fmt.Fprintln(out, "")
+
+	switch {
+	case report.Err == nil:
+		fmt.Fprintln(out, "Todo bien: el canal responde y la clave es la del servidor.")
+		return codeOK
+	case client.IsNoResponse(report.Err):
+		fmt.Fprintln(errw, "Sin respuesta del servidor DNS de control.")
+		fmt.Fprintln(errw, "Comprueba la conexión, el dominio con `zdl server` y la variable ZDL_RESOLVER.")
+		fmt.Fprintln(errw, report.Err.Error())
+		return codeNoDNS
+	case client.IsKeyMismatch(report.Err):
+		fmt.Fprintln(errw, "La clave del servidor no es la fija del binario.")
+		fmt.Fprintln(errw, "O el servidor es otro, o el binario se compiló con otra clave. No sigas: puede ser un ataque de intermediario.")
+		fmt.Fprintln(errw, report.Err.Error())
+		return codeError
+	default:
+		fmt.Fprintln(errw, report.Err.Error())
+		return codeError
+	}
 }
 
 func cmdDownload(cfg *client.Config, opts options, link string, width int, colored bool, out, errw io.Writer) int {
@@ -372,6 +418,7 @@ Uso:
   zdl server <dominio>          cambia el servidor
   zdl server                    muestra el servidor
   zdl test                      prueba la conexión con el servidor
+  zdl doctor                    diagnóstico: versión, configuración y canal
   zdl update                    busca una versión nueva
   zdl --version                 muestra la versión
   zdl --help                    muestra esta ayuda

@@ -84,8 +84,22 @@ La clave pública del servidor no está en el código: entra al compilar con
 ```sh
 make build ZDL_SERVER_PUBKEY=<hex>     # binario del equipo actual
 make server                            # zdl-server
-make release ZDL_SERVER_PUBKEY=<hex>   # los tres binarios en dist/ + SHA256SUMS
+make dist ZDL_SERVER_PUBKEY=<hex>      # los cinco binarios en dist/ + SHA-256 de cada uno
 ```
+
+`make dist` deja, sin CGO y con la clave fija dentro:
+
+| Archivo | Para qué |
+|---|---|
+| `dist/zdl-linux-amd64` | Linux de 64 bits |
+| `dist/zdl-linux-arm64` | Linux ARM64 |
+| `dist/zdl-linux-armv7` | Linux ARM de 32 bits (ARMv7) |
+| `dist/zdl-windows-amd64.exe` | Windows de 64 bits |
+| `dist/zdl-termux-arm64` | Termux en ARM64 |
+
+Junto a cada binario queda `<archivo>.sha256`, y `dist/SHA256SUMS` con todas las
+sumas. `dist/VERSION` lleva la versión publicada. Los instaladores bajan esa
+versión y no instalan nada si el SHA-256 no coincide.
 
 La versión sale de la etiqueta de git (`git describe`), o de `VERSION=` si la
 pasas. `zdl --version` muestra la versión y la huella de la clave del servidor.
@@ -118,12 +132,13 @@ permisos instala en `~/.local/bin`; `install.ps1` instala en
 ## Publicar una versión
 
 Al subir una etiqueta `v*`, el flujo de `.github/workflows/release.yml` compila
-los tres binarios, calcula el SHA-256 y crea la versión con los archivos y
-`SHA256SUMS`. La clave fija sale del secreto `ZDL_SERVER_PUBKEY` del repositorio.
+los cinco binarios con `make dist`, calcula el SHA-256 de cada uno y crea la
+versión con los binarios, `SHA256SUMS`, `VERSION` y los archivos `.sha256`. La
+clave fija sale del secreto `ZDL_SERVER_PUBKEY` del repositorio.
 
 ```sh
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.2.3
+git push origin v0.2.3
 ```
 
 ## Desplegar
@@ -188,6 +203,7 @@ zdl key                     muestra la licencia guardada
 zdl server <dominio>        cambia el servidor
 zdl server                  muestra el servidor
 zdl test                    prueba la conexión con el servidor
+zdl doctor                  diagnóstico: versión, configuración y canal
 zdl update                  busca una versión nueva
 zdl --version               muestra la versión
 zdl --help                  muestra la ayuda
@@ -391,7 +407,10 @@ Las pruebas cubren:
 - configuración con permiso 600 y huella estable;
 - rótulo y barra de progreso de 25 a 64 columnas;
 - método local de prueba y su registro;
-- instaladores servidos por el panel, sin sesión y sin secretos.
+- instaladores servidos por el panel, sin sesión y sin secretos;
+- `zdl doctor` con un canal de mentiras: responde, no responde, otra clave,
+  clave corta, sin clave fija y tiempo de espera;
+- instalador de Linux y Termux con SHA-256 bueno, malo, por archivo y sin suma.
 
 ## Siguiente parte
 

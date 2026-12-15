@@ -10,6 +10,7 @@ import (
 
 	"github.com/techdev-ortiz/zdl/internal/protocol"
 	"github.com/techdev-ortiz/zdl/internal/store"
+	"github.com/techdev-ortiz/zdl/internal/version"
 )
 
 // Claves de los ajustes.
@@ -82,10 +83,11 @@ func (s *Server) handleResumen(w http.ResponseWriter, r *http.Request) {
 		DescargasHoy     int64         `json:"descargas_hoy"`
 		BytesHoy         int64         `json:"bytes_hoy"`
 		TraficoTotal     int64         `json:"trafico_total"`
+		VersionServidor  string        `json:"version_servidor"`
 		VersionCliente   string        `json:"version_cliente"`
 		Versiones        []versionJSON `json:"versiones"`
 		Generado         string        `json:"generado"`
-	}{active, total, mOK, mBad, descargas, bytes, totalBytes, "", nil, time.Now().UTC().Format(time.RFC3339)}
+	}{active, total, mOK, mBad, descargas, bytes, totalBytes, version.Version, "", nil, time.Now().UTC().Format(time.RFC3339)}
 	for _, v := range versions {
 		out.Versiones = append(out.Versiones, versionJSON{Version: v.Label, Usos: v.Count})
 	}
