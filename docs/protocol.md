@@ -274,6 +274,10 @@ el plan y luego baja las partes por HTTP, directo de cada página.
 | `0x54` | archivo completo | cliente → servidor |
 | `0x55` | pedir sesión de un método | cliente → servidor |
 
+`0x55` lleva el trabajo y el nombre del método. Contesta siempre con el plan
+(`0x51`), nunca con un error de sesión: si el método no abre, el plan lo marca
+caído.
+
 ### Flujo
 
 1. `zdl <enlace>` manda `0x50` con el enlace, el trabajo a retomar (o vacío) y
@@ -287,6 +291,8 @@ el plan y luego baja las partes por HTTP, directo de cada página.
    la escribe en su sitio del archivo. Si la página responde `403` o un aviso
    (JSON o HTML) en vez del archivo, el cliente manda `0x55` con el trabajo y el
    método, recibe el plan con una sesión nueva y reintenta esa parte una vez.
+   Si el servidor tampoco puede abrir el método, el plan vuelve con ese método
+   marcado caído (ver «El plan») y el cliente no espera más por sus partes.
 5. Si una parte falla, manda `0x52` con la lista de partes fallidas. El
    servidor vuelve a publicar esas partes con otro método, sube la `revision`
    y devuelve el plan nuevo. El cliente reintenta solo esas partes: lo bajado
@@ -301,15 +307,38 @@ uid, nombre, hash del archivo completo, estado, mensaje, revisión,
 tamaño, tamaño de parte, partes[], sesiones[]
 
 parte:   número, posición, tamaño, hash SHA-256, método, url, estado
-sesión:  método, dirección base, cookie
+sesión:  método, dirección base, cookie, caído (1 byte)
 ```
 
 La cookie de cada método (`OJSSID` en `revenfermeria`) viaja dentro del canal
-cifrado, como la licencia. El cliente la usa para bajar cada parte sin volver a
-entrar en la página. `0x55` pide otra sesión cuando la cookie ya no vale.
+cifrado, como la licencia. El servidor la mete en el plan cuando abre la cuenta
+para publicar las partes, y el cliente la usa para bajar cada parte sin volver a
+entrar en la página: no la pide otra vez.
 
-El plan de un archivo de 20 MB en partes de 2 MB ocupa unos 1.5 KB, así que
-viaja en trozos como cualquier mensaje grande.
+`caído` vale 1 cuando el servidor ya no puede abrir ese método en este trabajo.
+En ese caso la cookie va vacía y el plan lleva el aviso en su `mensaje`. El
+cliente deja de pedir esas partes, avisa con `0x52` de las que fallaron y el
+servidor las publica otra vez con otro método. Si no queda ningún método en pie,
+responde el error `4` (ningún método responde) y el cliente corta.
+
+`0x55` pide otra sesión cuando la cookie ya no vale. La respuesta es el plan
+completo: con la sesión nueva, o con el método marcado caído. El cliente pide
+una sesión nueva una sola vez por parte y nunca se queda esperando.
+
+### Tamaño del plan
+
+El plan viaja en trozos como cualquier mensaje grande. Cada trozo lleva 75 bytes
+de plan (96 de contenido menos la cabecera de 21) y el mensaje completo puede
+llegar a 8 MB, así que un plan pequeño son dos o tres trozos y uno grande se
+parte sin más.
+
+- El plan de preparación, sin partes, cabe en un solo trozo.
+- El plan de un archivo de 20 MB en partes de 2 MB ocupa unos 1.5 KB.
+- El rearmado usa el mismo camino que los demás mensajes: los trozos pueden
+  llegar desordenados o repetidos, se comprueban con el resumen SHA-256 y cada
+  trozo se reintenta hasta 3 veces.
+- Un plan demasiado grande devuelve error y el cliente corta; nunca se queda a
+  medias.
 
 ### Estados
 

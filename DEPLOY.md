@@ -329,6 +329,21 @@ borra.
 Comprobación: la cuenta queda en verde, con latencia y velocidad medidas. Pulsa
 «Probar ahora» otra vez y mira la gráfica de uso.
 
+La sesión de cada método viaja al cliente dentro del plan cifrado, junto con la
+clave y las URL de las partes. El cliente baja con esa sesión y la renueva por el
+canal de control si caduca. No hay nada que configurar: sale de la cuenta que
+acabas de guardar.
+
+Si una cuenta deja de abrir sesión a mitad de una descarga, el plan la marca
+caída, esas partes se publican con otro método y el evento `metodo_caido` queda
+en el Registro del panel. Para verlo:
+
+```sh
+docker compose exec zdl-server zdl-server license list
+```
+
+Y en el panel, **Registro**, busca `metodo_caido`.
+
 ---
 
 ## 13. Copia de seguridad
@@ -381,5 +396,6 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4100/
 | `zdl test` dice «sin respuesta DNS» | el reparto del 53 no llega a UDP 5353 |
 | `zdl test` dice «clave pública no es la esperada» | la clave del binario es otra: vuelve a publicar con el secreto |
 | «licencia no autorizada» | la clave está mal, revocada o atada a otro equipo |
-| «ningún método responde» | no hay cuentas en verde en Métodos |
+| «ningún método responde» | no hay cuentas en verde en Métodos, o todas dejaron de abrir sesión |
+| El Registro dice `metodo_caido` | la cuenta del método no entra: revisa usuario y clave en Métodos |
 | La base no se abre | el dueño de `datos` no es 10001 |

@@ -64,6 +64,9 @@ type MethodSession struct {
 	Base string
 	// Cookie es la cabecera Cookie completa, por ejemplo "OJSSID=...".
 	Cookie string
+	// Down indica que el servidor ya no puede abrir el método en este
+	// trabajo. El cliente lo mira y deja de esperar por sus partes.
+	Down bool
 }
 
 // JobPart es una parte del archivo en una página.
@@ -219,6 +222,7 @@ func EncodeJobPlan(p JobPlan) ([]byte, error) {
 		w.str16(ses.Method)
 		w.str16(ses.Base)
 		w.str16(ses.Cookie)
+		w.boolean(ses.Down)
 	}
 	return w.message()
 }
@@ -264,6 +268,7 @@ func DecodeJobPlan(b []byte) (JobPlan, error) {
 		ses.Method = r.str16()
 		ses.Base = r.str16()
 		ses.Cookie = r.str16()
+		ses.Down = r.boolean()
 		if r.err != nil {
 			return p, r.err
 		}

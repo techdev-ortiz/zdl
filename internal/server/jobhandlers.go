@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 
 	"github.com/techdev-ortiz/zdl/internal/protocol"
 	"github.com/techdev-ortiz/zdl/internal/store"
@@ -71,6 +72,9 @@ func (s *Server) handleJobReport(ctx context.Context, payload []byte) (byte, []b
 		if err == store.ErrNotFound {
 			return s.dispatchError(protocol.ErrCodeBadRequest, "trabajo desconocido")
 		}
+		if errors.Is(err, ErrNoMethods) {
+			return s.dispatchError(protocol.ErrCodeNoMethods, "ningún método responde ahora mismo")
+		}
 		return s.dispatchError(protocol.ErrCodeBadRequest, err.Error())
 	}
 	return s.encodePlan(plan)
@@ -126,13 +130,34 @@ func (s *Server) handleJobSession(ctx context.Context, st *sessionState, payload
 		return s.dispatchError(protocol.ErrCodeBadRequest, "cuenta del método no encontrada")
 	}
 	if _, err := s.openMethod(ctx, acc); err != nil {
-		return s.dispatchError(protocol.ErrCodeBadRequest, "no se pudo abrir la sesión del método")
+		// El método ya no sirve: se marca en el plan y el cliente no espera.
+		s.forgetSession(acc.ID)
+		_ = s.store.AddEventIP(job.LicenseID, "metodo_caido", req.Method, job.UID, "")
+		plan, perr := s.planFor(job)
+		if perr != nil {
+			return s.dispatchError(protocol.ErrCodeBadRequest, perr.Error())
+		}
+		markSessionDown(&plan, req.Method)
+		return s.encodePlan(plan)
 	}
 	plan, err := s.planFor(job)
 	if err != nil {
 		return s.dispatchError(protocol.ErrCodeBadRequest, err.Error())
 	}
 	return s.encodePlan(plan)
+}
+
+// markSessionDown deja el plan marcado: ese método ya no sirve para el trabajo.
+func markSessionDown(plan *protocol.JobPlan, method string) {
+	plan.Message = "el método " + method + " ya no sirve; sus partes se publican en otro método"
+	for i := range plan.Sessions {
+		if plan.Sessions[i].Method == method {
+			plan.Sessions[i].Cookie = ""
+			plan.Sessions[i].Down = true
+			return
+		}
+	}
+	plan.Sessions = append(plan.Sessions, protocol.MethodSession{Method: method, Down: true})
 }
 
 func (s *Server) planForUID(uid string) (protocol.JobPlan, error) {

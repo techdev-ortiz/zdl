@@ -86,6 +86,16 @@ func (s *Server) sessionFor(accID int64) (methodSession, bool) {
 	return ses, ok
 }
 
+// forgetSession tira la sesión guardada de una cuenta que ya no abre.
+func (s *Server) forgetSession(accID int64) {
+	if accID == 0 {
+		return
+	}
+	s.sessMu.Lock()
+	delete(s.sessCache, accID)
+	s.sessMu.Unlock()
+}
+
 func (m *methodRun) limit() int64 {
 	if m.acc.PartLimit > 0 {
 		return m.acc.PartLimit

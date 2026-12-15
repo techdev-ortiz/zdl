@@ -34,6 +34,8 @@ var (
 	ErrJobFailed = errors.New("el servidor no pudo preparar la descarga")
 	// ErrPart indica que una parte no se pudo bajar.
 	ErrPart = errors.New("no se pudo bajar una parte")
+	// ErrMethodDown indica que el servidor ya no puede usar ese método.
+	ErrMethodDown = errors.New("el servidor retiró el método")
 )
 
 // DownloadOptions son las opciones de `zdl <enlace>`.
@@ -333,19 +335,24 @@ func runWorkers(ctx context.Context, conn *Conn, plan *protocol.JobPlan, file *o
 
 	for round := 0; round < 5; round++ {
 		var pending []protocol.JobPart
+		var failed []int
 		for _, part := range plan.Parts {
 			if part.State != protocol.PartReady || doneSet[part.Index] {
 				continue
 			}
+			// Un método retirado no se espera: sus partes se piden otra vez.
+			if book.isDown(part.Method) {
+				failed = append(failed, part.Index)
+				continue
+			}
 			pending = append(pending, part)
 		}
-		if len(pending) == 0 {
+		if len(pending) == 0 && len(failed) == 0 {
 			return nil
 		}
 
 		queue := make(chan protocol.JobPart)
 		var mu sync.Mutex
-		var failed []int
 
 		var wg sync.WaitGroup
 		for i := 0; i < workers; i++ {
@@ -395,6 +402,7 @@ func runWorkers(ctx context.Context, conn *Conn, plan *protocol.JobPlan, file *o
 			return err
 		}
 		*plan = next
+		book.apply(next.Sessions)
 		if plan.State == protocol.JobCancelled || plan.State == protocol.JobExpired {
 			return fmt.Errorf("%w: %s", ErrJobFailed, plan.Message)
 		}
@@ -404,16 +412,32 @@ func runWorkers(ctx context.Context, conn *Conn, plan *protocol.JobPlan, file *o
 
 // sessionBook guarda la sesión de cada método y la renueva si caduca.
 type sessionBook struct {
-	mu sync.Mutex
-	m  map[string]protocol.MethodSession
+	mu   sync.Mutex
+	m    map[string]protocol.MethodSession
+	down map[string]bool
 }
 
 func newSessionBook(list []protocol.MethodSession) *sessionBook {
-	b := &sessionBook{m: make(map[string]protocol.MethodSession, len(list))}
+	b := &sessionBook{m: make(map[string]protocol.MethodSession, len(list)), down: make(map[string]bool)}
+	b.apply(list)
+	return b
+}
+
+// apply copia las sesiones de un plan. Un método marcado caído se recuerda.
+func (b *sessionBook) apply(list []protocol.MethodSession) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	for _, s := range list {
+		if s.Down {
+			b.down[s.Method] = true
+			delete(b.m, s.Method)
+			continue
+		}
+		if s.Cookie == "" {
+			continue
+		}
 		b.m[s.Method] = s
 	}
-	return b
 }
 
 func (b *sessionBook) get(method string) protocol.MethodSession {
@@ -422,10 +446,20 @@ func (b *sessionBook) get(method string) protocol.MethodSession {
 	return b.m[method]
 }
 
+// isDown dice si el servidor ya retiró el método.
+func (b *sessionBook) isDown(method string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.down[method]
+}
+
 // refresh pide una sesión nueva. Si otro worker ya la renovó, usa esa.
 func (b *sessionBook) refresh(ctx context.Context, conn *Conn, uid, method, stale string) (protocol.MethodSession, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.down[method] {
+		return protocol.MethodSession{}, fmt.Errorf("%w: %s", ErrMethodDown, method)
+	}
 	if cur, ok := b.m[method]; ok && cur.Cookie != "" && cur.Cookie != stale {
 		return cur, nil
 	}
@@ -434,7 +468,15 @@ func (b *sessionBook) refresh(ctx context.Context, conn *Conn, uid, method, stal
 		return protocol.MethodSession{}, err
 	}
 	for _, s := range plan.Sessions {
-		if s.Method == method && s.Cookie != "" {
+		if s.Method != method {
+			continue
+		}
+		if s.Down {
+			b.down[method] = true
+			delete(b.m, method)
+			return protocol.MethodSession{}, fmt.Errorf("%w: %s", ErrMethodDown, method)
+		}
+		if s.Cookie != "" {
 			b.m[method] = s
 			return s, nil
 		}
@@ -501,6 +543,9 @@ func downloadPart(ctx context.Context, conn *Conn, client *http.Client, uid stri
 			}
 			refreshed = true
 			if _, err := book.refresh(ctx, conn, uid, part.Method, cookie); err != nil {
+				if errors.Is(err, ErrMethodDown) {
+					return err
+				}
 				lastErr = fmt.Errorf("%w: %v", ErrPart, err)
 				continue
 			}
